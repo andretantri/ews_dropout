@@ -1,0 +1,13 @@
+AWEL-PSO-v1.0.pkl
+*.pkl
+venv/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+models/
+*.log
+.pytest_cache/
+dist/
+build/
+*.egg-info/
