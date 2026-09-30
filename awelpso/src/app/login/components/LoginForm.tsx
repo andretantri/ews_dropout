@@ -42,11 +42,32 @@ export default function LoginForm() {
 
   // Statistik live dari database (fallback bila API tidak terjangkau)
   const [liveCount, setLiveCount] = useState<string | null>(null);
+  const [modelAcc, setModelAcc] = useState<string | null>(null);
+  const [modelVersion, setModelVersion] = useState<string | null>(null);
+  const [prodiCount, setProdiCount] = useState<string | null>(null);
   useEffect(() => {
     fetch('/api/db/dataset?view=count')
       .then(r => r.json())
       .then(j => {
         if (typeof j.count === 'number') setLiveCount(j.count.toLocaleString('id-ID'));
+      })
+      .catch(() => {});
+    // Info model langsung dari backend FastAPI (endpoint publik, tanpa login)
+    (async () => {
+      try {
+        const { getApiBaseUrl } = await import('@/lib/apiConfig');
+        const base = getApiBaseUrl();
+        const info = await fetch(`${base}/api/model/info`).then(r => r.json());
+        if (info?.metrics?.accuracy) setModelAcc((info.metrics.accuracy * 100).toFixed(2) + '%');
+        if (info?.version) setModelVersion(info.version);
+      } catch {
+        // abaikan — tampilkan strip
+      }
+    })();
+    fetch('/api/db/ref')
+      .then(r => r.json())
+      .then(j => {
+        if (Array.isArray(j.prodi)) setProdiCount(String(j.prodi.length));
       })
       .catch(() => {});
   }, []);
@@ -117,8 +138,8 @@ export default function LoginForm() {
         <div className="relative z-10 grid grid-cols-3 gap-4">
           {[
             { label: 'Mahasiswa Terpantau', value: liveCount || '—' },
-            { label: 'Akurasi Model', value: '—' },
-            { label: 'Intervensi Aktif', value: '—' },
+            { label: 'Akurasi Model', value: modelAcc || '—' },
+            { label: 'Program Studi', value: prodiCount || '—' },
           ].map((stat) => (
             <div key={`stat-${stat.label}`} className="bg-white/15 rounded-xl p-4 border border-white/20">
               <p className="text-2xl font-700 text-white font-tabular">{stat.value}</p>
