@@ -183,6 +183,7 @@ export async function triggerTraining(params?: {
   threshold_strategy?: string;
   run_pso?: boolean;
   custom_weights?: { NB: number; KNN: number; DT: number };
+  evaluation_dataset?: 'benchmark_726' | 'split_random';
 }): Promise<TrainingTriggerResponse> {
   const response = await fetchWithRetry(`${BASE_URL}/api/train`, {
     method: 'POST',
@@ -206,6 +207,7 @@ export async function triggerTrainingFromDataset(params?: {
   threshold_strategy?: string;
   run_pso?: boolean;
   custom_weights?: { NB: number; KNN: number; DT: number };
+  evaluation_dataset?: 'benchmark_726' | 'split_random';
 }): Promise<TrainingTriggerResponse & { rows?: number }> {
   const res = await fetch('/api/db/train', {
     method: 'POST',

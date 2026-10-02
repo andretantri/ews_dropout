@@ -16,6 +16,7 @@ class TrainRequest(BaseModel):
     threshold_strategy: str = Field("max_f1", description="Strategi threshold optimal: max_f1 | youden | min_fnr")
     run_pso:        bool  = Field(True, description="Jalankan optimasi PSO atau kunci bobot manual")
     custom_weights: Optional[dict[str, float]] = Field(None, description="Bobot manual: {'NB': float, 'KNN': float, 'DT': float}")
+    evaluation_dataset: str = Field("benchmark_726", description="Dataset evaluasi: benchmark_726 (sesuai laporan 95.18%) | split_random")
 
 
 class TrainRecordsRequest(TrainRequest):

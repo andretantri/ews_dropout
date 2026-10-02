@@ -68,6 +68,7 @@ async def trigger_training(req: TrainRequest):
         notes=          req.notes,
         run_pso=        req.run_pso,
         custom_weights= req.custom_weights,
+        evaluation_dataset=req.evaluation_dataset,
     )
 
     # Jalankan di background thread
@@ -108,6 +109,7 @@ async def trigger_training_records(req: TrainRecordsRequest):
         notes=          req.notes,
         run_pso=        req.run_pso,
         custom_weights= req.custom_weights,
+        evaluation_dataset=req.evaluation_dataset,
     )
 
     training_manager.run_training_async(job, data_rows)
