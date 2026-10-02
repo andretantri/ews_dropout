@@ -15,9 +15,9 @@ import numpy as np
 import pandas as pd
 
 from app.core.config import settings
-from app.core.constants import BASE_LEARNER_DEFAULTS, PSO_DEFAULTS
+from app.core.constants import BASE_LEARNER_DEFAULTS, PSO_DEFAULTS, EXCEL_REFERENCE
 from app.core.model_store import model_store
-from app.ml.awel_pso import AWELPSOModel
+from app.ml.awel_pso import AWELPSOModel, ModelMetrics
 from app.ml.preprocessor import preprocess_dataset, FEATURE_COLUMNS
 
 logger = logging.getLogger(__name__)
