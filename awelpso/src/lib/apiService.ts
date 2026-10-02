@@ -248,6 +248,13 @@ export async function activateModelVersion(version: string): Promise<{ activated
   return response.json();
 }
 
+export async function deleteModelVersion(version: string): Promise<{ message: string; deleted_version: string }> {
+  const response = await fetchWithRetry(`${BASE_URL}/api/model/${version}`, {
+    method: 'DELETE',
+  });
+  return response.json();
+}
+
 export async function predictStudent(data: any): Promise<PredictionResponse> {
   // Petakan SEMUA field form (camelCase) ke skema backend (snake_case).
   // Field yang tidak diisi → undefined → backend imputasi median training.

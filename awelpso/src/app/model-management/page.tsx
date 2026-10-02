@@ -12,6 +12,7 @@ import {
   getTrainingStatus,
   listModelVersions,
   activateModelVersion,
+  deleteModelVersion,
   type ModelMetricsResponse,
   type ModelVersionEntry,
   type TrainingStatusResponse,
@@ -35,6 +36,8 @@ export default function ModelManagementPage() {
   const [mounted, setMounted] = useState(false);
   const [versions, setVersions] = useState<ModelVersionEntry[]>([]);
   const [activating, setActivating] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [isSubmittingTraining, setIsSubmittingTraining] = useState(false);
 
   // Mode Bobot: 'pso' (optimasi otomatis) vs 'custom' (kunci bobot manual)
   const [weightMode, setWeightMode] = useState<'pso' | 'custom'>('pso');
@@ -82,6 +85,20 @@ export default function ModelManagementPage() {
     }
   };
 
+  const handleDeleteVersion = async (version: string) => {
+    if (!window.confirm(`Yakin ingin menghapus file model ${version}? Tindakan ini tidak dapat dibatalkan.`)) return;
+    setDeleting(version);
+    try {
+      await deleteModelVersion(version);
+      toast.success(`Versi model ${version} berhasil dihapus`);
+      fetchModelData();
+    } catch (err: any) {
+      toast.error('Gagal menghapus versi: ' + (err?.message || 'Terjadi kesalahan sistem'));
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   useEffect(() => {
     fetchModelData();
   }, []);
@@ -115,6 +132,8 @@ export default function ModelManagementPage() {
 
   const handleStartTraining = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingTraining) return;
+    setIsSubmittingTraining(true);
     try {
       const isManual = weightMode === 'custom';
       const customWeights = isManual ? {
@@ -139,6 +158,8 @@ export default function ModelManagementPage() {
       toast.info(`Training dimulai di background (${resp.rows ?? '?'} baris datasheet)...`);
     } catch (err: any) {
       toast.error('Gagal memulai training: ' + (err?.message || 'Koneksi ke backend gagal'));
+    } finally {
+      setIsSubmittingTraining(false);
     }
   };
 
@@ -440,17 +461,33 @@ export default function ModelManagementPage() {
                         {v.threshold !== undefined ? v.threshold.toFixed(4) : '—'}
                       </td>
                       <td className="py-3 px-3 text-right">
-                        {v.is_active ? (
-                          <span className="text-xs text-muted-foreground">Digunakan</span>
-                        ) : (
-                          <button
-                            onClick={() => handleActivate(v.version)}
-                            disabled={activating !== null}
-                            className="px-3 py-1.5 rounded-lg border border-border text-xs font-600 text-foreground hover:bg-muted/60 transition-all disabled:opacity-50"
-                          >
-                            {activating === v.version ? 'Mengaktifkan…' : 'Aktifkan'}
-                          </button>
-                        )}
+                        <div className="flex items-center justify-end gap-1.5">
+                          {v.is_active ? (
+                            <span className="text-xs text-muted-foreground mr-1">Digunakan</span>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => handleActivate(v.version)}
+                                disabled={activating !== null || deleting !== null}
+                                className="px-3 py-1.5 rounded-lg border border-border text-xs font-600 text-foreground hover:bg-muted/60 transition-all disabled:opacity-50"
+                              >
+                                {activating === v.version ? 'Mengaktifkan…' : 'Aktifkan'}
+                              </button>
+                              <button
+                                onClick={() => handleDeleteVersion(v.version)}
+                                disabled={activating !== null || deleting !== null}
+                                title="Hapus versi model ini"
+                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 transition-all disabled:opacity-50"
+                              >
+                                {deleting === v.version ? (
+                                  <div className="w-3.5 h-3.5 border-2 border-rose-500 border-t-transparent rounded-full animate-spin" />
+                                ) : (
+                                  <Icon name="TrashIcon" size={15} />
+                                )}
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -663,10 +700,20 @@ export default function ModelManagementPage() {
                   </button>
                   <button
                     type="submit"
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90 transition-all shadow-sm"
+                    disabled={isSubmittingTraining}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90 transition-all shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Icon name="PlayIcon" size={14} />
-                    <span>{weightMode === 'custom' ? 'Mulai Training (Kunci Bobot)' : 'Mulai Optimasi PSO'}</span>
+                    {isSubmittingTraining ? (
+                      <>
+                        <div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                        <span>Menyiapkan Training...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Icon name="PlayIcon" size={14} />
+                        <span>{weightMode === 'custom' ? 'Mulai Training (Kunci Bobot)' : 'Mulai Optimasi PSO'}</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </form>

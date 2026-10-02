@@ -120,6 +120,22 @@ async def activate_model(req: ActivateRequest):
     }
 
 
+@router.delete("/{version}")
+async def delete_model_version(version: str):
+    """
+    Hapus file versi model .pkl jika bukan versi yang sedang aktif.
+    """
+    try:
+        model_store.delete_version(version)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Gagal menghapus versi '{version}': {e}")
+    return {"message": f"Versi model '{version}' berhasil dihapus", "deleted_version": version}
+
+
 @router.get("/{version}/metrics")
 async def model_metrics(version: str):
     """

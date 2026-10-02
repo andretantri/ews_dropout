@@ -111,6 +111,17 @@ class ModelStore:
         logger.info(f"[ModelStore] Activated model version {version}")
         return model
 
+    def delete_version(self, version: str) -> None:
+        """Hapus file versi model .pkl jika bukan versi yang sedang aktif."""
+        if self._model and self._model.version == version:
+            raise ValueError(f"Tidak dapat menghapus versi '{version}' karena sedang aktif.")
+        model_dir = Path(settings.MODEL_DIR)
+        model_path = model_dir / f"{version}.pkl"
+        if not model_path.exists():
+            raise FileNotFoundError(f"Versi model '{version}.pkl' tidak ditemukan.")
+        model_path.unlink()
+        logger.info(f"[ModelStore] Deleted model version {version}")
+
     def get_model_or_raise(self) -> AWELPSOModel:
         if self._model is None:
             raise RuntimeError("Model belum dimuat. Jalankan training terlebih dahulu.")
