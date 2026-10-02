@@ -601,45 +601,50 @@ export default function ModelManagementPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-600 text-foreground mb-1">KNN (k)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={knnK}
-                      onChange={e => setKnnK(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Default: 5</p>
-                  </div>
+                <div className="pt-2 border-t border-border space-y-2">
+                  <label className="block text-xs font-600 text-foreground">
+                    Hyperparameter Base Learner & Threshold
+                  </label>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-600 text-muted-foreground mb-1">KNN: Tetangga (k)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={knnK}
+                        onChange={e => setKnnK(Number(e.target.value))}
+                        className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Default: 5</p>
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-600 text-foreground mb-1">DT max_depth</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={dtMaxDepth}
-                      onChange={e => setDtMaxDepth(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Default: 8</p>
-                  </div>
+                    <div>
+                      <label className="block text-xs font-600 text-muted-foreground mb-1">DT: Max Depth</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={dtMaxDepth}
+                        onChange={e => setDtMaxDepth(Number(e.target.value))}
+                        className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Default: 8</p>
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-600 text-foreground mb-1">Strategi Threshold</label>
-                    <select
-                      value={thresholdStrategy}
-                      onChange={e => setThresholdStrategy(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <option value="max_f1">max_f1 (seimbang)</option>
-                      <option value="min_fnr">min_fnr (min. miss)</option>
-                      <option value="youden">youden (TPR−FPR)</option>
-                    </select>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Default: max_f1</p>
+                    <div>
+                      <label className="block text-xs font-600 text-muted-foreground mb-1">Strategi Threshold</label>
+                      <select
+                        value={thresholdStrategy}
+                        onChange={e => setThresholdStrategy(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                      >
+                        <option value="max_f1">max_f1 (seimbang)</option>
+                        <option value="min_fnr">min_fnr (min. miss)</option>
+                        <option value="youden">youden (TPR−FPR)</option>
+                      </select>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Default: max_f1</p>
+                    </div>
                   </div>
                 </div>
 
@@ -661,7 +666,7 @@ export default function ModelManagementPage() {
                     className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90 transition-all shadow-sm"
                   >
                     <Icon name="PlayIcon" size={14} />
-                    <span>Mulai Optimasi PSO</span>
+                    <span>{weightMode === 'custom' ? 'Mulai Training (Kunci Bobot)' : 'Mulai Optimasi PSO'}</span>
                   </button>
                 </div>
               </form>
