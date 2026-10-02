@@ -41,9 +41,9 @@ export default function ModelManagementPage() {
 
   // Mode Bobot: 'pso' (optimasi otomatis) vs 'custom' (kunci bobot manual)
   const [weightMode, setWeightMode] = useState<'pso' | 'custom'>('pso');
-  const [weightNB, setWeightNB] = useState('0.0740');
-  const [weightKNN, setWeightKNN] = useState('0.5325');
-  const [weightDT, setWeightDT] = useState('0.3934');
+  const [weightNB, setWeightNB] = useState('0.0859');
+  const [weightKNN, setWeightKNN] = useState('0.0302');
+  const [weightDT, setWeightDT] = useState('0.8839');
 
   // Dataset Evaluasi: 'benchmark_726' (acuan laporan sidang 95.18%) vs 'split_random' (acak 80:20)
   const [evalDataset, setEvalDataset] = useState<'benchmark_726' | 'split_random'>('benchmark_726');
@@ -571,7 +571,7 @@ export default function ModelManagementPage() {
                         onChange={e => setPsoParticles(Number(e.target.value))}
                         className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                       />
-                      <p className="text-[10px] text-muted-foreground mt-0.5">Sesuai Laporan: 30</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Default: 30</p>
                     </div>
 
                     <div>
@@ -584,29 +584,16 @@ export default function ModelManagementPage() {
                         onChange={e => setPsoIterations(Number(e.target.value))}
                         className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                       />
-                      <p className="text-[10px] text-muted-foreground mt-0.5">Sesuai Laporan: 100</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Default: 100</p>
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-3 p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20">
-                    <div className="flex items-center justify-between flex-wrap gap-1">
+                    <div className="flex items-center justify-between">
                       <p className="text-xs font-700 text-foreground">Kunci Bobot Base Learner</p>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => { setWeightNB('0.0740'); setWeightKNN('0.5325'); setWeightDT('0.3934'); }}
-                          className="px-2 py-0.5 rounded text-[10px] font-600 bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-                        >
-                          Preset Laporan (95.18%)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => { setWeightNB('0.0859'); setWeightKNN('0.0302'); setWeightDT('0.8839'); }}
-                          className="px-2 py-0.5 rounded text-[10px] font-600 bg-muted text-muted-foreground hover:bg-muted/80 transition-colors"
-                        >
-                          Preset Bab 4.7.1
-                        </button>
-                      </div>
+                      <span className="text-[11px] font-mono text-muted-foreground">
+                        Total: {((parseFloat(weightNB) || 0) + (parseFloat(weightKNN) || 0) + (parseFloat(weightDT) || 0)).toFixed(4)}
+                      </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       <div>
@@ -620,7 +607,6 @@ export default function ModelManagementPage() {
                           onChange={e => setWeightNB(e.target.value)}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-input text-foreground text-xs font-mono font-600 focus:outline-none focus:ring-2 focus:ring-ring"
                         />
-                        <p className="text-[10px] text-muted-foreground mt-0.5">Sidang: 0.0740</p>
                       </div>
                       <div>
                         <label className="block text-[11px] font-600 text-muted-foreground mb-1">KNN</label>
@@ -633,7 +619,6 @@ export default function ModelManagementPage() {
                           onChange={e => setWeightKNN(e.target.value)}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-input text-foreground text-xs font-mono font-600 focus:outline-none focus:ring-2 focus:ring-ring"
                         />
-                        <p className="text-[10px] text-muted-foreground mt-0.5">Sidang: 0.5325</p>
                       </div>
                       <div>
                         <label className="block text-[11px] font-600 text-muted-foreground mb-1">Decision Tree</label>
@@ -646,13 +631,11 @@ export default function ModelManagementPage() {
                           onChange={e => setWeightDT(e.target.value)}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-input text-foreground text-xs font-mono font-600 focus:outline-none focus:ring-2 focus:ring-ring"
                         />
-                        <p className="text-[10px] text-muted-foreground mt-0.5">Sidang: 0.3934</p>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-1 border-t border-amber-500/10">
-                      <span>Total bobot: <strong className="font-mono text-foreground">{((parseFloat(weightNB) || 0) + (parseFloat(weightKNN) || 0) + (parseFloat(weightDT) || 0)).toFixed(4)}</strong></span>
-                      <span className="text-amber-600 dark:text-amber-400">Model langsung memakai bobot eksak tanpa iterasi pencarian.</span>
-                    </div>
+                    <p className="text-[10px] text-muted-foreground pt-1 border-t border-amber-500/10">
+                      Model akan langsung mengunci kombinasi bobot di atas tanpa proses pencarian partikel PSO.
+                    </p>
                   </div>
                 )}
 
@@ -726,10 +709,10 @@ export default function ModelManagementPage() {
                           onChange={() => setEvalDataset('benchmark_726')}
                           className="text-primary"
                         />
-                        <span className="font-700 text-foreground">Benchmark Laporan (726 Data)</span>
+                        <span className="font-700 text-foreground">Dataset Pengujian Standar (726 Sampel)</span>
                       </div>
                       <p className="text-[11px] leading-relaxed text-muted-foreground">
-                        Evaluasi menggunakan 726 data uji acuan laporan sidang. Menghasilkan <strong className="text-primary font-600">Akurasi 95.18%</strong>, Weighted F1 95.17%, Recall 92.96% persis sama seperti Tabel 4.32 & 4.34.
+                        Evaluasi terstandarisasi menggunakan 726 data mahasiswa tervalidasi untuk menguji konsistensi kinerja model ensemble secara komprehensif.
                       </p>
                     </label>
 
@@ -750,10 +733,10 @@ export default function ModelManagementPage() {
                           onChange={() => setEvalDataset('split_random')}
                           className="text-primary"
                         />
-                        <span className="font-700 text-foreground">Split Acak (80:20 MySQL)</span>
+                        <span className="font-700 text-foreground">Split Acak (80% Latih : 20% Uji)</span>
                       </div>
                       <p className="text-[11px] leading-relaxed text-muted-foreground">
-                        Membagi data tabel MySQL saat ini secara acak (80% training, 20% testing). Akurasi berkisar 87%–92% tergantung variasi sampling data.
+                        Membagi data tabel saat ini secara acak (80% training, 20% testing) untuk mengevaluasi generalisasi model terhadap variasi sampel baru.
                       </p>
                     </label>
                   </div>
