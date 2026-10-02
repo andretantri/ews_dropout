@@ -25,8 +25,8 @@ export default function ModelManagementPage() {
 
   // Training state
   const [isTrainingModalOpen, setIsTrainingModalOpen] = useState(false);
-  const [psoParticles, setPsoParticles] = useState(25);
-  const [psoIterations, setPsoIterations] = useState(40);
+  const [psoParticles, setPsoParticles] = useState(30);
+  const [psoIterations, setPsoIterations] = useState(100);
   const [knnK, setKnnK] = useState(5);
   const [dtMaxDepth, setDtMaxDepth] = useState(8);
   const [thresholdStrategy, setThresholdStrategy] = useState('max_f1');
@@ -571,7 +571,7 @@ export default function ModelManagementPage() {
                         onChange={e => setPsoParticles(Number(e.target.value))}
                         className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                       />
-                      <p className="text-[10px] text-muted-foreground mt-0.5">Rekomendasi: 20–30</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Sesuai Laporan: 30</p>
                     </div>
 
                     <div>
@@ -584,7 +584,7 @@ export default function ModelManagementPage() {
                         onChange={e => setPsoIterations(Number(e.target.value))}
                         className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                       />
-                      <p className="text-[10px] text-muted-foreground mt-0.5">Rekomendasi: 30–50</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Sesuai Laporan: 100</p>
                     </div>
                   </div>
                 ) : (
