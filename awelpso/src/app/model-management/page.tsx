@@ -36,6 +36,12 @@ export default function ModelManagementPage() {
   const [versions, setVersions] = useState<ModelVersionEntry[]>([]);
   const [activating, setActivating] = useState<string | null>(null);
 
+  // Mode Bobot: 'pso' (optimasi otomatis) vs 'custom' (kunci bobot manual)
+  const [weightMode, setWeightMode] = useState<'pso' | 'custom'>('pso');
+  const [weightNB, setWeightNB] = useState('0.0859');
+  const [weightKNN, setWeightKNN] = useState('0.0302');
+  const [weightDT, setWeightDT] = useState('0.8839');
+
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -110,6 +116,13 @@ export default function ModelManagementPage() {
   const handleStartTraining = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const isManual = weightMode === 'custom';
+      const customWeights = isManual ? {
+        NB: parseFloat(weightNB) || 0.0859,
+        KNN: parseFloat(weightKNN) || 0.0302,
+        DT: parseFloat(weightDT) || 0.8839,
+      } : undefined;
+
       const resp = await triggerTrainingFromDataset({
         version_name: versionName,
         pso_particles: psoParticles,
@@ -117,6 +130,8 @@ export default function ModelManagementPage() {
         knn_k: knnK,
         dt_max_depth: dtMaxDepth,
         threshold_strategy: thresholdStrategy,
+        run_pso: !isManual,
+        custom_weights: customWeights,
       });
 
       setActiveJobId(resp.job_id);
@@ -474,33 +489,117 @@ export default function ModelManagementPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-600 text-foreground mb-1">Partikel PSO</label>
-                    <input
-                      type="number"
-                      min={10}
-                      max={100}
-                      value={psoParticles}
-                      onChange={e => setPsoParticles(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Rekomendasi: 20–30</p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-600 text-foreground mb-1">Iterasi PSO</label>
-                    <input
-                      type="number"
-                      min={10}
-                      max={200}
-                      value={psoIterations}
-                      onChange={e => setPsoIterations(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Rekomendasi: 30–50</p>
+                {/* Pilihan Metode Penentuan Bobot */}
+                <div className="space-y-2 pt-1 border-t border-border">
+                  <label className="block text-xs font-600 text-foreground">Metode Penentuan Bobot Ensemble</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setWeightMode('pso')}
+                      className={`px-3 py-2 rounded-lg text-xs font-600 border transition-all ${
+                        weightMode === 'pso'
+                          ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                          : 'bg-muted/30 text-muted-foreground border-border hover:bg-muted/60'
+                      }`}
+                    >
+                      Otomatis (PSO Swarm)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWeightMode('custom')}
+                      className={`px-3 py-2 rounded-lg text-xs font-600 border transition-all ${
+                        weightMode === 'custom'
+                          ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                          : 'bg-muted/30 text-muted-foreground border-border hover:bg-muted/60'
+                      }`}
+                    >
+                      Kunci Bobot Manual
+                    </button>
                   </div>
                 </div>
+
+                {weightMode === 'pso' ? (
+                  <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-muted/20 border border-border">
+                    <div>
+                      <label className="block text-xs font-600 text-foreground mb-1">Partikel PSO</label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={100}
+                        value={psoParticles}
+                        onChange={e => setPsoParticles(Number(e.target.value))}
+                        className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Rekomendasi: 20–30</p>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-600 text-foreground mb-1">Iterasi PSO</label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={200}
+                        value={psoIterations}
+                        onChange={e => setPsoIterations(Number(e.target.value))}
+                        className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Rekomendasi: 30–50</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3 p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-700 text-foreground">Kunci Bobot Base Learner</p>
+                      <span className="text-[10px] font-tabular text-muted-foreground">
+                        Total: {((parseFloat(weightNB) || 0) + (parseFloat(weightKNN) || 0) + (parseFloat(weightDT) || 0)).toFixed(4)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-600 text-muted-foreground mb-1">Naïve Bayes</label>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          min="0"
+                          max="1"
+                          value={weightNB}
+                          onChange={e => setWeightNB(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-input text-foreground text-xs font-mono font-600 focus:outline-none focus:ring-2 focus:ring-ring"
+                        />
+                        <p className="text-[10px] text-muted-foreground mt-0.5">Default: 0.0859</p>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-600 text-muted-foreground mb-1">KNN</label>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          min="0"
+                          max="1"
+                          value={weightKNN}
+                          onChange={e => setWeightKNN(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-input text-foreground text-xs font-mono font-600 focus:outline-none focus:ring-2 focus:ring-ring"
+                        />
+                        <p className="text-[10px] text-muted-foreground mt-0.5">Default: 0.0302</p>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-600 text-muted-foreground mb-1">Decision Tree</label>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          min="0"
+                          max="1"
+                          value={weightDT}
+                          onChange={e => setWeightDT(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-input text-foreground text-xs font-mono font-600 focus:outline-none focus:ring-2 focus:ring-ring"
+                        />
+                        <p className="text-[10px] text-muted-foreground mt-0.5">Default: 0.8839</p>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                      Model akan melewati iterasi pencarian PSO dan langsung memakai bobot eksak di atas.
+                    </p>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>

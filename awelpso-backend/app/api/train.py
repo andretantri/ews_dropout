@@ -66,6 +66,8 @@ async def trigger_training(req: TrainRequest):
         dt_min_samples_leaf=req.dt_min_samples_leaf,
         threshold_strategy=req.threshold_strategy,
         notes=          req.notes,
+        run_pso=        req.run_pso,
+        custom_weights= req.custom_weights,
     )
 
     # Jalankan di background thread
@@ -104,6 +106,8 @@ async def trigger_training_records(req: TrainRecordsRequest):
         dt_min_samples_leaf=req.dt_min_samples_leaf,
         threshold_strategy=req.threshold_strategy,
         notes=          req.notes,
+        run_pso=        req.run_pso,
+        custom_weights= req.custom_weights,
     )
 
     training_manager.run_training_async(job, data_rows)

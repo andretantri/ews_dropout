@@ -14,6 +14,8 @@ class TrainRequest(BaseModel):
     dt_max_depth:   int   = Field(8, ge=1, le=30, description="Kedalaman maksimum Decision Tree")
     dt_min_samples_leaf: int = Field(5, ge=1, le=50, description="Minimum sampel per leaf DT")
     threshold_strategy: str = Field("max_f1", description="Strategi threshold optimal: max_f1 | youden | min_fnr")
+    run_pso:        bool  = Field(True, description="Jalankan optimasi PSO atau kunci bobot manual")
+    custom_weights: Optional[dict[str, float]] = Field(None, description="Bobot manual: {'NB': float, 'KNN': float, 'DT': float}")
 
 
 class TrainRecordsRequest(TrainRequest):

@@ -181,6 +181,8 @@ export async function triggerTraining(params?: {
   dt_max_depth?: number;
   dt_min_samples_leaf?: number;
   threshold_strategy?: string;
+  run_pso?: boolean;
+  custom_weights?: { NB: number; KNN: number; DT: number };
 }): Promise<TrainingTriggerResponse> {
   const response = await fetchWithRetry(`${BASE_URL}/api/train`, {
     method: 'POST',
@@ -202,6 +204,8 @@ export async function triggerTrainingFromDataset(params?: {
   dt_max_depth?: number;
   dt_min_samples_leaf?: number;
   threshold_strategy?: string;
+  run_pso?: boolean;
+  custom_weights?: { NB: number; KNN: number; DT: number };
 }): Promise<TrainingTriggerResponse & { rows?: number }> {
   const res = await fetch('/api/db/train', {
     method: 'POST',

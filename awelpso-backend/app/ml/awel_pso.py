@@ -413,6 +413,7 @@ class AWELPSOModel:
         knn_k: int = BASE_LEARNER_DEFAULTS["knn_k"],
         dt_max_depth: int = BASE_LEARNER_DEFAULTS["dt_max_depth"],
         dt_min_samples_leaf: int = BASE_LEARNER_DEFAULTS["dt_min_samples_leaf"],
+        custom_weights: Optional[dict[str, float] | tuple[float, float, float] | np.ndarray] = None,
         progress_callback=None,
     ) -> "AWELPSOModel":
         """
@@ -482,7 +483,16 @@ class AWELPSOModel:
             logger.info("[AWEL-PSO] Calibration done.")
 
         # 4. PSO weight optimization
-        if run_pso:
+        if custom_weights is not None:
+            if isinstance(custom_weights, dict):
+                w_nb = float(custom_weights.get("NB", 0.0859))
+                w_knn = float(custom_weights.get("KNN", 0.0302))
+                w_dt = float(custom_weights.get("DT", 0.8839))
+                self._raw_weights = np.array([w_nb, w_knn, w_dt], dtype=float)
+            elif isinstance(custom_weights, (list, tuple, np.ndarray)) and len(custom_weights) == 3:
+                self._raw_weights = np.array(custom_weights, dtype=float)
+            logger.info(f"[AWEL-PSO] Kunci bobot manual diterapkan: {self.weights_dict}")
+        elif run_pso:
             val_X = X_val if X_val is not None else X_train
             val_y = y_val if y_val is not None else y_train
             val_X_scaled = self._scaler.transform(val_X)

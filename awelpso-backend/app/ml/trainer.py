@@ -46,6 +46,8 @@ class TrainingJob:
     dt_min_samples_leaf: int = BASE_LEARNER_DEFAULTS["dt_min_samples_leaf"]
     threshold_strategy: str = "max_f1"
     notes: str = ""
+    run_pso: bool = True
+    custom_weights: Optional[dict[str, float]] = None
     # Results
     metrics: Optional[dict] = None
     weights: Optional[dict] = None
@@ -92,6 +94,8 @@ class TrainingManager:
         dt_min_samples_leaf: int = BASE_LEARNER_DEFAULTS["dt_min_samples_leaf"],
         threshold_strategy: str = "max_f1",
         notes: str = "",
+        run_pso: bool = True,
+        custom_weights: Optional[dict[str, float]] = None,
     ) -> TrainingJob:
         job = TrainingJob(
             version_name=version_name,
@@ -104,6 +108,8 @@ class TrainingManager:
             dt_min_samples_leaf=dt_min_samples_leaf,
             threshold_strategy=threshold_strategy,
             notes=notes,
+            run_pso=run_pso,
+            custom_weights=custom_weights,
         )
         with self._lock:
             self._jobs[job.job_id] = job
@@ -206,13 +212,14 @@ class TrainingManager:
                 X_val=X_val,
                 y_val=y_val,
                 feature_names=feature_cols,
-                run_pso=True,
+                run_pso=job.run_pso,
                 pso_particles=job.pso_particles,
                 pso_iterations=job.pso_iterations,
                 calibrate=job.calibrate,
                 knn_k=job.knn_k,
                 dt_max_depth=job.dt_max_depth,
                 dt_min_samples_leaf=job.dt_min_samples_leaf,
+                custom_weights=job.custom_weights,
                 progress_callback=pso_callback,
             )
 
