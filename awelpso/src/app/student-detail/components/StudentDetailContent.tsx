@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import Icon from '@/components/ui/AppIcon';
 import RiskBadge from '@/components/ui/RiskBadge';
 import InterventionStatusBadge from '@/components/ui/InterventionStatusBadge';
-import { studentService, type StudentRow, type PredictionRow, type InterventionRow } from '@/lib/studentService';
+import { studentService, type StudentRow, type PredictionRow, type InterventionRow, type RiskLevel } from '@/lib/studentService';
 import { predictStudent } from '@/lib/apiService';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -73,9 +73,11 @@ export default function StudentDetailContent() {
   const [dosenList, setDosenList] = useState<any[]>([]);
   const [dosenId, setDosenId] = useState<string>('');
   const [dosenSaving, setDosenSaving] = useState(false);
+  const [recActions, setRecActions] = useState<Record<RiskLevel, { title: string; actions: string[] }> | null>(null);
 
   useEffect(() => {
     setMounted(true);
+    studentService.getRecommendedActions().then(setRecActions).catch(() => {});
   }, []);
 
   // Tambah intervensi — modal dengan penginputan sungguhan
@@ -589,6 +591,80 @@ export default function StudentDetailContent() {
                   ))}
                 </div>
               </div>
+
+              {/* Rekomendasi Intervensi & Keputusan Sistem Berdasarkan Hasil Prediksi AWEL-PSO */}
+              {(() => {
+                const currentRisk = student.risk_level as RiskLevel;
+                const recData = recActions ? recActions[currentRisk] : null;
+                const actions = recData?.actions || [];
+                const title = recData?.title || (
+                  currentRisk === 'High Risk' ? 'Prioritas Tinggi — Intervensi Segera (≤ 7 hari)' :
+                  currentRisk === 'Medium Risk' ? 'Prioritas Sedang — Monitoring Berkala (≤ 30 hari)' :
+                  'Kondisi Aman — Monitoring Rutin Tiap Semester'
+                );
+
+                const riskTheme =
+                  currentRisk === 'High Risk' ? 'border-rose-500/30 bg-rose-500/5' :
+                  currentRisk === 'Medium Risk' ? 'border-amber-500/30 bg-amber-500/5' :
+                  'border-emerald-500/30 bg-emerald-500/5';
+
+                const badgeTheme =
+                  currentRisk === 'High Risk' ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' :
+                  currentRisk === 'Medium Risk' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' :
+                  'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+
+                return (
+                  <div className={`rounded-xl border p-5 space-y-4 ${riskTheme}`}>
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <Icon
+                          name={currentRisk === 'High Risk' ? 'ExclamationTriangleIcon' : 'ClipboardDocumentListIcon'}
+                          size={20}
+                          className={currentRisk === 'High Risk' ? 'text-rose-500' : currentRisk === 'Medium Risk' ? 'text-amber-500' : 'text-emerald-500'}
+                        />
+                        <div>
+                          <h3 className="text-sm font-700 text-foreground">Rekomendasi Intervensi & Keputusan</h3>
+                          <p className="text-xs text-muted-foreground">{title}</p>
+                        </div>
+                      </div>
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-700 border ${badgeTheme}`}>
+                        {currentRisk} ({Number(student.probability).toFixed(1)}%)
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      <p className="text-xs font-600 text-foreground">
+                        Tindakan dan Keputusan yang Disarankan oleh Model AWEL-PSO:
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {actions.map((act, i) => (
+                          <div key={`rec-act-${i}`} className="flex items-start gap-2.5 p-2.5 rounded-lg bg-card/80 border border-border/80">
+                            <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center flex-shrink-0 text-xs font-700 mt-0.5">
+                              {i + 1}
+                            </span>
+                            <span className="text-xs text-foreground leading-relaxed">{act}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {appUser?.role !== 'Mahasiswa' && (
+                      <div className="flex items-center justify-between pt-2 border-t border-border/60 flex-wrap gap-2">
+                        <p className="text-[11px] text-muted-foreground">
+                          Status Intervensi saat ini: <strong className="text-foreground">{student.intervention_status}</strong>
+                        </p>
+                        <button
+                          onClick={openIntvModal}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90 transition-all shadow-sm"
+                        >
+                          <Icon name="PlusIcon" size={13} className="text-primary-foreground" />
+                          <span>Tindak Lanjuti (Tambah Intervensi)</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
