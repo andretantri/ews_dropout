@@ -8,6 +8,10 @@ import { toast } from 'sonner';
 import Icon from '@/components/ui/AppIcon';
 import RiskBadge from '@/components/ui/RiskBadge';
 import InterventionStatusBadge from '@/components/ui/InterventionStatusBadge';
+import ProbabilityGauge from '@/app/prediction-result/components/ProbabilityGauge';
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+} from 'recharts';
 import { studentService, type StudentRow, type PredictionRow, type InterventionRow, type RiskLevel } from '@/lib/studentService';
 import { predictStudent } from '@/lib/apiService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -571,6 +575,86 @@ export default function StudentDetailContent() {
                 ))}
               </div>
 
+              {/* Visualisasi: gauge + tren probabilitas + progress intervensi */}
+              {(() => {
+                const sorted = [...predictions].reverse();
+                const trendData = sorted.map((p, i) => ({
+                  name: p.tanggal ? p.tanggal.slice(5) : `#${i + 1}`,
+                  full: p.tanggal || `#${i + 1}`,
+                  probabilitas: Number(Number(p.probability).toFixed(2)),
+                }));
+                const first = sorted.length ? Number(sorted[0].probability) : 0;
+                const last = sorted.length ? Number(sorted[sorted.length - 1].probability) : 0;
+                const delta = last - first;
+                const done = interventions.filter(i => i.status === 'Selesai').length;
+                const active = interventions.filter(i => i.status === 'Proses').length;
+                const todo = interventions.filter(i => i.status === 'Belum Dilakukan').length;
+                const progressPct = interventions.length ? Math.round((done / interventions.length) * 100) : 0;
+                const prob01 = Math.min(1, Math.max(0, Number(student.probability) / 100));
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+                    <div className="lg:col-span-2 p-5 rounded-xl border border-border bg-muted/20 flex flex-col items-center">
+                      <p className="text-xs font-600 uppercase tracking-wider text-muted-foreground self-start mb-2">
+                        Probabilitas Dropout
+                      </p>
+                      <ProbabilityGauge probability={prob01} riskLevel={student.risk_level} />
+                      <div className="mt-2">
+                        <RiskBadge level={student.risk_level} size="md" />
+                      </div>
+                    </div>
+                    <div className="lg:col-span-3 p-5 rounded-xl border border-border bg-muted/20">
+                      <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
+                        <p className="text-xs font-600 uppercase tracking-wider text-muted-foreground">
+                          Tren Probabilitas ({predictions.length}x prediksi)
+                        </p>
+                        {sorted.length >= 2 && (
+                          <span className={`text-xs font-700 font-tabular ${delta >= 0 ? 'text-risk-high' : 'text-risk-low'}`}>
+                            {delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(2)}% ({first.toFixed(1)}% → {last.toFixed(1)}%)
+                          </span>
+                        )}
+                      </div>
+                      {trendData.length >= 2 ? (
+                        <ResponsiveContainer width="100%" height={180}>
+                          <LineChart data={trendData} margin={{ top: 5, right: 10, bottom: 0, left: -15 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                            <XAxis dataKey="name" tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} />
+                            <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} axisLine={false} tickLine={false} width={40} />
+                            <Tooltip
+                              contentStyle={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }}
+                              labelFormatter={(_, payload) => (payload?.[0]?.payload as { full?: string })?.full || ''}
+                              formatter={(v) => [`${Number(v).toFixed(2)}%`, 'Probabilitas']}
+                            />
+                            <Line type="monotone" dataKey="probabilitas" stroke="var(--risk-high)" strokeWidth={2} dot={{ r: 3, fill: 'var(--risk-high)' }} activeDot={{ r: 5 }} />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <div className="h-[180px] flex flex-col items-center justify-center gap-2 text-center">
+                          <Icon name="ChartBarIcon" size={28} className="text-muted-foreground" />
+                          <p className="text-xs text-muted-foreground">
+                            {trendData.length === 1 ? 'Baru 1 prediksi — grafik tren muncul setelah 2x prediksi' : 'Belum ada data tren'}
+                          </p>
+                        </div>
+                      )}
+                      <div className="mt-3 pt-3 border-t border-border">
+                        <div className="flex items-center justify-between mb-1.5">
+                          <p className="text-xs font-600 text-foreground">Progress Intervensi</p>
+                          <p className="text-xs font-700 font-tabular text-foreground">{progressPct}% selesai</p>
+                        </div>
+                        <div className="h-2 rounded-full bg-muted overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-risk-low transition-all"
+                            style={{ width: `${progressPct}%`, background: 'var(--risk-low)' }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-1.5">
+                          {done} selesai · {active} proses · {todo} belum dilakukan (total {interventions.length})
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="rounded-xl border border-border overflow-hidden">
                 <div className="px-4 py-3 bg-muted/30 border-b border-border">
                   <h3 className="text-sm font-600 text-foreground">Data Akademik Terkini</h3>
@@ -696,8 +780,20 @@ export default function StudentDetailContent() {
                         {predictions.map((pred) => (
                           <tr key={`pred-row-${pred.id}`} className="border-b border-border hover:bg-muted/30 transition-colors">
                             <td className="py-3 px-4 font-500 text-foreground">{pred.tanggal}</td>
-                            <td className="py-3 px-4">
+                            <td className="py-3 px-4 min-w-[150px]">
                               <span className="font-700 font-tabular text-foreground">{Number(pred.probability).toFixed(2)}%</span>
+                              <span className="block h-1.5 rounded-full bg-muted mt-1.5 overflow-hidden">
+                                <span
+                                  className="block h-full rounded-full"
+                                  style={{
+                                    width: `${Math.min(100, Math.max(0, Number(pred.probability)))}%`,
+                                    background:
+                                      pred.risk_level === 'High Risk' ? 'var(--risk-high)'
+                                      : pred.risk_level === 'Medium Risk' ? 'var(--risk-medium)'
+                                      : 'var(--risk-low)',
+                                  }}
+                                />
+                              </span>
                             </td>
                             <td className="py-3 px-4">
                               <RiskBadge level={pred.risk_level} size="sm" />
