@@ -2,9 +2,12 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import Icon from '@/components/ui/AppIcon';
 import RiskBadge from '@/components/ui/RiskBadge';
+import PredictionDetailView from '@/components/PredictionDetailView';
 import { studentService, type RiskLevel } from '@/lib/studentService';
+import { getModelInfo } from '@/lib/apiService';
 
 type Row = {
   id: string;
@@ -17,9 +20,30 @@ type Row = {
   student_nim?: string;
   student_nama?: string;
   program_studi?: string;
+  angkatan?: string;
+  created_at?: string;
 };
 
 const PAGE_SIZE = 20;
+
+function formatProcessedAt(row: Row): string {
+  const raw = row.created_at || row.tanggal;
+  if (!raw) return '—';
+  // tanggal DB: YYYY-MM-DD ; created_at: datetime
+  const d = new Date(raw.includes('T') || raw.includes(' ') ? raw : `${raw}T09:40:00`);
+  if (isNaN(d.getTime())) return row.tanggal || '—';
+  try {
+    return d.toLocaleString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return row.tanggal || '—';
+  }
+}
 
 export default function PredictionHistoryContent() {
   const [rows, setRows] = useState<Row[]>([]);
@@ -28,6 +52,14 @@ export default function PredictionHistoryContent() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterRisk, setFilterRisk] = useState('all');
+  const [mounted, setMounted] = useState(false);
+
+  // Detail modal — layout sama seperti desain /prediction-result
+  const [selected, setSelected] = useState<Row | null>(null);
+  const [selectedAngkatan, setSelectedAngkatan] = useState<string>('');
+  const [recActions, setRecActions] = useState<Record<RiskLevel, { title: string; actions: string[] }> | null>(null);
+  const [weights, setWeights] = useState<{ NB: number; KNN: number; DT: number } | null>(null);
+  const [threshold, setThreshold] = useState<number | null>(null);
 
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
@@ -42,17 +74,55 @@ export default function PredictionHistoryContent() {
     } finally {
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, filterRisk]);
 
   useEffect(() => {
+    setMounted(true);
     fetchData();
   }, [fetchData]);
+
+  useEffect(() => {
+    studentService.getRecommendedActions().then(setRecActions).catch(() => {});
+    getModelInfo()
+      .then(info => {
+        if (info?.weights) setWeights(info.weights);
+        if (typeof info?.threshold === 'number') setThreshold(info.threshold);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
-    fetchData();
+    // fetch ulang dengan search terbaru (tunggu state page)
+    setLoading(true);
+    studentService
+      .getPredictionHistory(1, PAGE_SIZE, filterRisk, search)
+      .then(({ rows: data, count: total }) => {
+        setRows(data as Row[]);
+        setCount(total);
+      })
+      .catch(err => console.log('PredictionHistory search error:', err?.message))
+      .finally(() => setLoading(false));
   };
+
+  const openDetail = async (row: Row) => {
+    setSelected(row);
+    setSelectedAngkatan(row.angkatan || '');
+    // Lengkapi angkatan bila belum ada di join
+    if (!row.angkatan && row.student_id) {
+      try {
+        const profile = await studentService.getStudentProfile(row.student_id);
+        if (profile?.student?.angkatan) setSelectedAngkatan(profile.student.angkatan);
+      } catch {
+        // abaikan — fallback '—'
+      }
+    }
+  };
+
+  const selectedProb01 = selected ? Math.min(1, Math.max(0, Number(selected.probability) / 100)) : 0;
+  const selectedRecs = selected && recActions ? recActions[selected.risk_level]?.actions || [] : [];
 
   return (
     <div className="space-y-5 animate-slide-up">
@@ -151,14 +221,23 @@ export default function PredictionHistoryContent() {
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-muted-foreground">{row.model_version}</td>
                     <td className="py-3 px-4">
-                      <Link
-                        href={`/student-detail?id=${row.student_id}`}
-                        title="Lihat detail & riwayat mahasiswa"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border text-xs font-600 text-primary hover:bg-primary/10 hover:border-primary/30 transition-all"
-                      >
-                        <Icon name="EyeIcon" size={14} />
-                        Detail
-                      </Link>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => openDetail(row)}
+                          title="Lihat detail hasil prediksi"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90 transition-all active:scale-95"
+                        >
+                          <Icon name="EyeIcon" size={14} />
+                          Detail
+                        </button>
+                        <Link
+                          href={`/student-detail?id=${row.student_id}`}
+                          title="Lihat profil mahasiswa"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border text-xs font-600 text-muted-foreground hover:text-primary hover:border-primary/30 hover:bg-primary/5 transition-all"
+                        >
+                          <Icon name="UserIcon" size={14} />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -188,6 +267,37 @@ export default function PredictionHistoryContent() {
           </div>
         </div>
       </div>
+
+      {/* Modal detail — desain sama seperti /prediction-result pada gambar */}
+      {mounted && selected && createPortal(
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto"
+          onClick={() => setSelected(null)}
+        >
+          <div
+            className="bg-[#f0f4f8] w-full max-w-4xl rounded-2xl border border-border shadow-2xl my-6 p-5 sm:p-7 animate-scale-up"
+            onClick={e => e.stopPropagation()}
+          >
+            <PredictionDetailView
+              studentNama={selected.student_nama || '—'}
+              studentNim={selected.student_nim || '—'}
+              programStudi={selected.program_studi || '—'}
+              angkatan={selectedAngkatan || '—'}
+              probability01={selectedProb01}
+              riskLevel={selected.risk_level}
+              prediction={selected.prediction}
+              modelVersion={selected.model_version}
+              processedAt={formatProcessedAt(selected)}
+              recommendations={selectedRecs}
+              weights={weights}
+              threshold={threshold ?? 0.5}
+              studentId={selected.student_id}
+              onClose={() => setSelected(null)}
+            />
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

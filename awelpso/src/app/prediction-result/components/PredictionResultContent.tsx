@@ -189,7 +189,7 @@ export default function PredictionResultContent() {
             <div className="bg-card/60 rounded-lg p-3">
               <p className="text-xs text-muted-foreground mb-0.5">Threshold Model</p>
               <p className="text-sm font-700 text-foreground">
-                {modelThreshold !== null ? `${modelThreshold.toFixed(2)} (${Math.round(modelThreshold * 100)}%)` : '—'}
+                {modelThreshold !== null ? `${modelThreshold.toFixed(2)} (${Math.round(modelThreshold * (modelThreshold <= 1 ? 100 : 1))}%)` : '0.50 (50%)'}
               </p>
             </div>
             <div className="bg-card/60 rounded-lg p-3">
@@ -218,13 +218,10 @@ export default function PredictionResultContent() {
                     : riskLevel === 'Medium Risk' ?'border-risk-medium bg-risk-medium' :'border-risk-low bg-risk-low'
                 }`}
               >
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
-                  riskLevel === 'High Risk' ? 'bg-risk-high border border-risk-high' :
-                  riskLevel === 'Medium Risk'? 'bg-risk-medium border border-risk-medium' : 'bg-risk-low border border-risk-low'
-                }`}>
-                  <Icon name="CheckIcon" size={12} className={config.textColor} />
-                </div>
-                <p className="text-sm text-foreground">{rec}</p>
+                <span className="w-5 h-5 rounded-full bg-card border border-border flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Icon name="CheckIcon" size={11} className={config.textColor} />
+                </span>
+                <p className="text-[13px] leading-relaxed text-foreground">{rec}</p>
               </div>
             ))}
           </div>
@@ -235,7 +232,7 @@ export default function PredictionResultContent() {
       <div className="bg-card rounded-xl border border-border shadow-card p-5">
         <div className="flex items-center gap-2 mb-4">
           <Icon name="CpuChipIcon" size={18} className="text-primary" />
-          <h3 className="text-base font-600 text-foreground">Informasi Model AWEL-PSO (live dari backend)</h3>
+          <h3 className="text-base font-700 text-foreground">Informasi Model AWEL-PSO</h3>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {weightItems.map((m) => {

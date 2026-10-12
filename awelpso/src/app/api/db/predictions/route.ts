@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
       params
     );
     const rows = await q<any[]>(
-      `SELECT p.*, s.nim AS student_nim, s.nama AS student_nama, s.program_studi
+      `SELECT p.*, s.nim AS student_nim, s.nama AS student_nama, s.program_studi, s.angkatan
        FROM predictions p JOIN students s ON s.id = p.student_id
        ${whereSql} ORDER BY p.created_at DESC LIMIT ? OFFSET ?`,
       [...params, pageSize, (page - 1) * pageSize]
