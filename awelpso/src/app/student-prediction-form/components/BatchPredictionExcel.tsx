@@ -30,25 +30,43 @@ export default function BatchPredictionExcel() {
     const headers = [
       'NIM',
       'Nama',
-      'Jenis_Kelamin', // 1=Laki-laki, 0=Perempuan
-      'Usia_Masuk',
-      'Beasiswa', // 1=Ya, 0=Tidak
-      'Tunggakan_UKT', // 1=Ada, 0=Tidak Ada
-      'Nilai_Akademik_Sem1', // IP 0-4
+      'Program_Studi',
+      'Angkatan',
+      'Jenis_Kelamin',
+      'Usia_Saat_Masuk',
+      'Status_Perkawinan',
+      'Jalur_Masuk',
+      'Waktu_Perkuliahan',
+      'Kewarganegaraan',
+      'Mahasiswa_Internasional',
+      'Pendidikan_Ibu',
+      'Pendidikan_Ayah',
+      'Pekerjaan_Ibu',
+      'Pekerjaan_Ayah',
+      'Stabilitas_Tempat_Tinggal',
+      'Kebutuhan_Dukungan_Akademik',
+      'Riwayat_Tunggakan_UKT',
+      'Kelancaran_Pembayaran_UKT',
+      'Status_Beasiswa',
+      'Mata_Kuliah_Diambil_Sem1',
+      'Aktivitas_Evaluasi_Sem1',
+      'Mata_Kuliah_Lulus_Sem1',
+      'Nilai_Akademik_Sem1',
+      'Mata_Kuliah_Tanpa_Evaluasi_Sem1',
+      'Mata_Kuliah_Diambil_Sem2',
+      'Aktivitas_Evaluasi_Sem2',
+      'Mata_Kuliah_Lulus_Sem2',
       'Nilai_Akademik_Sem2',
-      'SKS_Lulus_Sem1',
-      'SKS_Lulus_Sem2',
-      'Motivasi_Belajar', // Skala 1-5
-      'Stres_Akademik', // Skala 1-5
-      'Niat_Berhenti_Kuliah', // Skala 1-5
+      'Mata_Kuliah_Tanpa_Evaluasi_Sem2',
+      'Motivasi_Belajar',
+      'Stres_Akademik',
+      'Niat_Berhenti_Kuliah',
     ];
 
     const sampleRows = [
-      ['202301001', 'Ahmad Fauzi', '1', '19', '0', '1', '1.75', '1.80', '12', '10', '2.1', '4.2', '3.8'],
-      ['202301002', 'Siti Rahmawati', '0', '18', '1', '0', '3.45', '3.60', '20', '20', '4.5', '2.0', '1.2'],
-      ['202301003', 'Budi Santoso', '1', '20', '0', '0', '2.40', '2.35', '16', '14', '3.0', '3.1', '2.5'],
-      ['202301004', 'Dewi Lestari', '0', '18', '0', '1', '2.10', '2.05', '14', '12', '2.5', '3.8', '3.2'],
-      ['202301005', 'Reza Pratama', '1', '19', '1', '0', '3.80', '3.75', '22', '22', '4.8', '1.5', '1.0'],
+      ['202301001', 'Ahmad Fauzi', 'Teknik Informatika', '2023', '1', '19', '1', '1', '1', '1', '0', '3', '5', '1', '4', '1', '0', '1', '1', '0', '8', '8', '7', '1.75', '0', '8', '8', '6', '1.80', '0', '2', '4', '3'],
+      ['202301002', 'Siti Rahmawati', 'Akuntansi', '2023', '0', '18', '1', '1', '1', '1', '0', '5', '5', '1', '5', '1', '0', '0', '1', '1', '8', '8', '8', '3.45', '0', '8', '8', '8', '3.60', '0', '4', '2', '1'],
+      ['202301003', 'Budi Santoso', 'Teknik Mesin', '2023', '1', '20', '1', '3', '1', '1', '0', '4', '4', '3', '4', '2', '0', '0', '1', '0', '8', '8', '7', '2.40', '0', '8', '8', '7', '2.35', '0', '3', '3', '2'],
     ];
 
     const csvContent =
@@ -86,21 +104,59 @@ export default function BatchPredictionExcel() {
         row[h] = parts[idx] ?? '';
       });
 
-      // Mapping ke backend fields
+      const num = (value: unknown, fallback?: number) => {
+        const parsed = Number(value);
+        return value !== undefined && value !== null && String(value).trim() !== '' && Number.isFinite(parsed)
+          ? parsed
+          : fallback;
+      };
+
+      const prodiMap: Record<string, number> = {
+        'Teknik Informatika': 1,
+        'Akuntansi': 2,
+        'Teknik Mesin': 3,
+        'Manajemen Bisnis': 4,
+        'Teknik Elektro': 5,
+      };
+      const prodiValue = row['Program_Studi'] || row['program_studi'];
+      const prodiCode = typeof prodiValue === 'string'
+        ? (prodiMap[prodiValue] ?? num(prodiValue))
+        : num(prodiValue);
+
+      // Mapping ke field backend sesuai nama fitur model pada form mandiri
       items.push({
-        student_nim: row['NIM'] || row['nim'] || `MHS-${i}`,
-        student_nama: row['Nama'] || row['nama'] || `Mahasiswa ${i}`,
-        jenis_kelamin: Number(row['Jenis_Kelamin'] || row['gender'] || 1),
-        usia_saat_masuk_kuliah: Number(row['Usia_Masuk'] || row['usia'] || 19),
-        status_beasiswa: Number(row['Beasiswa'] || row['beasiswa'] || 0),
-        riwayat_tunggakan_ukt: Number(row['Tunggakan_UKT'] || row['tunggakan'] || 0),
-        nilai_akademik_semester_1: Number(row['Nilai_Akademik_Sem1'] || row['ip_sem1'] || 2.5),
-        nilai_akademik_semester_2: Number(row['Nilai_Akademik_Sem2'] || row['ip_sem2'] || 2.5),
-        mata_kuliah_lulus_semester_1: Number(row['SKS_Lulus_Sem1'] || 18),
-        mata_kuliah_lulus_semester_2: Number(row['SKS_Lulus_Sem2'] || 18),
-        motivasi_belajar: Number(row['Motivasi_Belajar'] || 3.0),
-        stres_akademik: Number(row['Stres_Akademik'] || 2.5),
-        niat_berhenti_kuliah: Number(row['Niat_Berhenti_Kuliah'] || 2.0),
+        student_nim: row['NIM'] || row['nim'] || row['student_nim'] || `MHS-${i}`,
+        student_nama: row['Nama'] || row['nama'] || row['student_nama'] || `Mahasiswa ${i}`,
+        status_perkawinan: num(row['Status_Perkawinan'], undefined),
+        jalur_masuk_perguruan_tinggi: num(row['Jalur_Masuk'], undefined),
+        program_studi: prodiCode,
+        waktu_perkuliahan: num(row['Waktu_Perkuliahan'] || row['Kehadiran_Siang_Malam'], undefined),
+        kewarganegaraan: num(row['Kewarganegaraan'], undefined),
+        pendidikan_ibu: num(row['Pendidikan_Ibu'], undefined),
+        pendidikan_ayah: num(row['Pendidikan_Ayah'], undefined),
+        pekerjaan_ibu: num(row['Pekerjaan_Ibu'], undefined),
+        pekerjaan_ayah: num(row['Pekerjaan_Ayah'], undefined),
+        stabilitas_tempat_tinggal: num(row['Stabilitas_Tempat_Tinggal'], undefined),
+        kebutuhan_dukungan_akademik_khusus: num(row['Kebutuhan_Dukungan_Akademik'], undefined),
+        riwayat_tunggakan_ukt: num(row['Riwayat_Tunggakan_UKT'] || row['Tunggakan_UKT'], undefined),
+        kelancaran_pembayaran_ukt: num(row['Kelancaran_Pembayaran_UKT'], undefined),
+        jenis_kelamin: num(row['Jenis_Kelamin'] || row['gender'], undefined),
+        status_beasiswa: num(row['Status_Beasiswa'] || row['Beasiswa'], undefined),
+        usia_saat_masuk_kuliah: num(row['Usia_Saat_Masuk'] || row['Usia_Masuk'] || row['usia'], undefined),
+        mahasiswa_internasional: num(row['Mahasiswa_Internasional'], undefined),
+        mata_kuliah_diambil_semester_1: num(row['Mata_Kuliah_Diambil_Sem1'], undefined),
+        aktivitas_evaluasi_semester_1: num(row['Aktivitas_Evaluasi_Sem1'], undefined),
+        mata_kuliah_lulus_semester_1: num(row['Mata_Kuliah_Lulus_Sem1'] || row['SKS_Lulus_Sem1'], undefined),
+        nilai_akademik_semester_1: num(row['Nilai_Akademik_Sem1'] || row['IP_Sem1'] || row['ip_sem1'], undefined),
+        mata_kuliah_tanpa_evaluasi_semester_1: num(row['Mata_Kuliah_Tanpa_Evaluasi_Sem1'], undefined),
+        mata_kuliah_diambil_semester_2: num(row['Mata_Kuliah_Diambil_Sem2'], undefined),
+        aktivitas_evaluasi_semester_2: num(row['Aktivitas_Evaluasi_Sem2'], undefined),
+        mata_kuliah_lulus_semester_2: num(row['Mata_Kuliah_Lulus_Sem2'] || row['SKS_Lulus_Sem2'], undefined),
+        nilai_akademik_semester_2: num(row['Nilai_Akademik_Sem2'] || row['IP_Sem2'] || row['ip_sem2'], undefined),
+        mata_kuliah_tanpa_evaluasi_semester_2: num(row['Mata_Kuliah_Tanpa_Evaluasi_Sem2'], undefined),
+        motivasi_belajar: num(row['Motivasi_Belajar'], undefined),
+        stres_akademik: num(row['Stres_Akademik'], undefined),
+        niat_berhenti_kuliah: num(row['Niat_Berhenti_Kuliah'], undefined),
       });
     }
 

@@ -25,6 +25,7 @@ dosen wali.
 | `awelpso/` | Frontend Next.js 15 + TypeScript + Tailwind (dashboard, form prediksi, manajemen data/model/user, audit). |
 | `awelpso-backend/` | Backend FastAPI: engine AWEL-PSO, API prediksi/training/model, registry versi model. |
 | `REQUIREMENT.md` | **Panduan instalasi lengkap**: prasyarat (Python 3.12 venv, Node 20, MySQL 8), env vars, seed, training pertama, troubleshooting. |
+| `TUTORIAL_PENGGUNAAN.md` | Tutorial penggunaan aplikasi: login, dashboard, prediksi, datasheet, intervensi, model, dan manajemen. |
 
 ## Fitur Utama
 
