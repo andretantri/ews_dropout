@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import RiskBadge from '@/components/ui/RiskBadge';
 import { API_BASE_URL } from '@/lib/apiConfig';
+import { FALLBACK_PRODI } from '@/lib/reference';
 import { toast } from 'sonner';
 
 interface BatchResultItem {
@@ -13,6 +14,7 @@ interface BatchResultItem {
   probability_dropout: number;
   risk_level: string;
   recommendation: string[];
+  model_version?: string;
   detail?: any;
 }
 
@@ -23,6 +25,8 @@ export default function BatchPredictionExcel() {
   const [previewData, setPreviewData] = useState<any[]>([]);
   const [batchResults, setBatchResults] = useState<BatchResultItem[] | null>(null);
   const [summary, setSummary] = useState<{ high: number; medium: number; low: number } | null>(null);
+  const [historySaveError, setHistorySaveError] = useState<string | null>(null);
+  const [savingHistory, setSavingHistory] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Template CSV Generator
@@ -48,12 +52,10 @@ export default function BatchPredictionExcel() {
       'Riwayat_Tunggakan_UKT',
       'Kelancaran_Pembayaran_UKT',
       'Status_Beasiswa',
-      'Mata_Kuliah_Diambil_Sem1',
       'Aktivitas_Evaluasi_Sem1',
       'Mata_Kuliah_Lulus_Sem1',
       'Nilai_Akademik_Sem1',
       'Mata_Kuliah_Tanpa_Evaluasi_Sem1',
-      'Mata_Kuliah_Diambil_Sem2',
       'Aktivitas_Evaluasi_Sem2',
       'Mata_Kuliah_Lulus_Sem2',
       'Nilai_Akademik_Sem2',
@@ -64,9 +66,9 @@ export default function BatchPredictionExcel() {
     ];
 
     const sampleRows = [
-      ['202301001', 'Ahmad Fauzi', 'Teknik Informatika', '2023', '1', '19', '1', '1', '1', '1', '0', '3', '5', '1', '4', '1', '0', '1', '1', '0', '8', '8', '7', '1.75', '0', '8', '8', '6', '1.80', '0', '2', '4', '3'],
-      ['202301002', 'Siti Rahmawati', 'Akuntansi', '2023', '0', '18', '1', '1', '1', '1', '0', '5', '5', '1', '5', '1', '0', '0', '1', '1', '8', '8', '8', '3.45', '0', '8', '8', '8', '3.60', '0', '4', '2', '1'],
-      ['202301003', 'Budi Santoso', 'Teknik Mesin', '2023', '1', '20', '1', '3', '1', '1', '0', '4', '4', '3', '4', '2', '0', '0', '1', '0', '8', '8', '7', '2.40', '0', '8', '8', '7', '2.35', '0', '3', '3', '2'],
+      ['2023010001', 'Ahmad Fauzi', 'Teknik Informatika', '2023', '1', '19', '1', '1', '1', '1', '0', '3', '5', '1', '4', '1', '0', '1', '1', '0', '8', '7', '1.75', '0', '8', '6', '1.80', '0', '2', '4', '3'],
+      ['2023010002', 'Siti Rahmawati', 'Akuntansi', '2023', '0', '18', '1', '1', '1', '1', '0', '5', '5', '1', '5', '1', '0', '0', '1', '1', '8', '8', '3.45', '0', '8', '8', '3.60', '0', '4', '2', '1'],
+      ['2023010003', 'Budi Santoso', 'Teknik Mesin', '2023', '1', '20', '1', '3', '1', '1', '0', '4', '4', '3', '4', '2', '0', '0', '1', '0', '8', '7', '2.40', '0', '8', '7', '2.35', '0', '3', '3', '2'],
     ];
 
     const csvContent =
@@ -111,22 +113,28 @@ export default function BatchPredictionExcel() {
           : fallback;
       };
 
-      const prodiMap: Record<string, number> = {
-        'Teknik Informatika': 1,
-        'Akuntansi': 2,
-        'Teknik Mesin': 3,
-        'Manajemen Bisnis': 4,
-        'Teknik Elektro': 5,
-      };
+      const prodiMap: Record<string, number> = Object.fromEntries(
+        Object.entries(FALLBACK_PRODI).map(([code, name]) => [name, Number(code)])
+      );
       const prodiValue = row['Program_Studi'] || row['program_studi'];
       const prodiCode = typeof prodiValue === 'string'
         ? (prodiMap[prodiValue] ?? num(prodiValue))
         : num(prodiValue);
+      const studentProgramStudi =
+        typeof prodiValue === 'string'
+          ? (prodiMap[prodiValue] ? prodiValue : FALLBACK_PRODI[Number(prodiValue)] || prodiValue)
+          : FALLBACK_PRODI[Number(prodiValue)] || '';
+      const evaluasiSem1 = num(row['Aktivitas_Evaluasi_Sem1'], undefined);
+      const tanpaEvaluasiSem1 = num(row['Mata_Kuliah_Tanpa_Evaluasi_Sem1'], undefined);
+      const evaluasiSem2 = num(row['Aktivitas_Evaluasi_Sem2'], undefined);
+      const tanpaEvaluasiSem2 = num(row['Mata_Kuliah_Tanpa_Evaluasi_Sem2'], undefined);
 
       // Mapping ke field backend sesuai nama fitur model pada form mandiri
       items.push({
         student_nim: row['NIM'] || row['nim'] || row['student_nim'] || `MHS-${i}`,
         student_nama: row['Nama'] || row['nama'] || row['student_nama'] || `Mahasiswa ${i}`,
+        student_program_studi: studentProgramStudi,
+        student_angkatan: row['Angkatan'] || row['angkatan'] || '',
         status_perkawinan: num(row['Status_Perkawinan'], undefined),
         jalur_masuk_perguruan_tinggi: num(row['Jalur_Masuk'], undefined),
         program_studi: prodiCode,
@@ -144,16 +152,22 @@ export default function BatchPredictionExcel() {
         status_beasiswa: num(row['Status_Beasiswa'] || row['Beasiswa'], undefined),
         usia_saat_masuk_kuliah: num(row['Usia_Saat_Masuk'] || row['Usia_Masuk'] || row['usia'], undefined),
         mahasiswa_internasional: num(row['Mahasiswa_Internasional'], undefined),
-        mata_kuliah_diambil_semester_1: num(row['Mata_Kuliah_Diambil_Sem1'], undefined),
-        aktivitas_evaluasi_semester_1: num(row['Aktivitas_Evaluasi_Sem1'], undefined),
+        mata_kuliah_diambil_semester_1:
+          evaluasiSem1 !== undefined || tanpaEvaluasiSem1 !== undefined
+            ? (evaluasiSem1 ?? 0) + (tanpaEvaluasiSem1 ?? 0)
+            : num(row['Mata_Kuliah_Diambil_Sem1'], undefined),
+        aktivitas_evaluasi_semester_1: evaluasiSem1,
         mata_kuliah_lulus_semester_1: num(row['Mata_Kuliah_Lulus_Sem1'] || row['SKS_Lulus_Sem1'], undefined),
         nilai_akademik_semester_1: num(row['Nilai_Akademik_Sem1'] || row['IP_Sem1'] || row['ip_sem1'], undefined),
-        mata_kuliah_tanpa_evaluasi_semester_1: num(row['Mata_Kuliah_Tanpa_Evaluasi_Sem1'], undefined),
-        mata_kuliah_diambil_semester_2: num(row['Mata_Kuliah_Diambil_Sem2'], undefined),
-        aktivitas_evaluasi_semester_2: num(row['Aktivitas_Evaluasi_Sem2'], undefined),
+        mata_kuliah_tanpa_evaluasi_semester_1: tanpaEvaluasiSem1,
+        mata_kuliah_diambil_semester_2:
+          evaluasiSem2 !== undefined || tanpaEvaluasiSem2 !== undefined
+            ? (evaluasiSem2 ?? 0) + (tanpaEvaluasiSem2 ?? 0)
+            : num(row['Mata_Kuliah_Diambil_Sem2'], undefined),
+        aktivitas_evaluasi_semester_2: evaluasiSem2,
         mata_kuliah_lulus_semester_2: num(row['Mata_Kuliah_Lulus_Sem2'] || row['SKS_Lulus_Sem2'], undefined),
         nilai_akademik_semester_2: num(row['Nilai_Akademik_Sem2'] || row['IP_Sem2'] || row['ip_sem2'], undefined),
-        mata_kuliah_tanpa_evaluasi_semester_2: num(row['Mata_Kuliah_Tanpa_Evaluasi_Sem2'], undefined),
+        mata_kuliah_tanpa_evaluasi_semester_2: tanpaEvaluasiSem2,
         motivasi_belajar: num(row['Motivasi_Belajar'], undefined),
         stres_akademik: num(row['Stres_Akademik'], undefined),
         niat_berhenti_kuliah: num(row['Niat_Berhenti_Kuliah'], undefined),
@@ -169,6 +183,7 @@ export default function BatchPredictionExcel() {
     setFile(f);
     setBatchResults(null);
     setSummary(null);
+    setHistorySaveError(null);
     setParsing(true);
 
     try {
@@ -205,6 +220,7 @@ export default function BatchPredictionExcel() {
   const runBatchPrediction = async () => {
     if (previewData.length === 0) return;
     setPredicting(true);
+    setHistorySaveError(null);
 
     try {
       const resp = await fetch(`${API_BASE_URL}/api/predict/batch`, {
@@ -219,6 +235,9 @@ export default function BatchPredictionExcel() {
 
       const json = await resp.json();
       const results: BatchResultItem[] = json.results || [];
+      if (!Array.isArray(results) || results.length !== previewData.length) {
+        throw new Error('Jumlah hasil prediksi tidak sama dengan jumlah baris yang dikirim');
+      }
       setBatchResults(results);
 
       let high = 0,
@@ -231,11 +250,50 @@ export default function BatchPredictionExcel() {
       });
       setSummary({ high, medium: med, low });
 
-      toast.success(`Prediksi selesai! ${results.length} mahasiswa berhasil dianalisis.`);
+      await saveBatchHistory(results);
     } catch (err: any) {
       toast.error('Gagal menjalankan prediksi batch: ' + (err?.message || 'Pastikan backend aktif'));
     } finally {
       setPredicting(false);
+    }
+  };
+
+  const saveBatchHistory = async (results: BatchResultItem[]) => {
+    if (savingHistory) return;
+    setSavingHistory(true);
+    try {
+      const records = results.map((result, index) => {
+        const student = previewData[index];
+        const ipSem1 = Number(student.nilai_akademik_semester_1);
+        const ipSem2 = Number(student.nilai_akademik_semester_2);
+        return {
+          nim: student.student_nim,
+          nama: student.student_nama,
+          programStudi: student.student_program_studi,
+          angkatan: student.student_angkatan,
+          gender: Number(student.jenis_kelamin) === 0 ? 'P' : 'L',
+          ipk: Number.isFinite(ipSem1) && Number.isFinite(ipSem2) ? (ipSem1 + ipSem2) / 2 : undefined,
+          probability: result.probability_dropout,
+          riskLevel: result.risk_level,
+          prediction: result.prediction,
+          modelVersion: result.model_version,
+        };
+      });
+      const response = await fetch('/api/db/predictions/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ records }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Gagal menyimpan hasil ke History');
+      setHistorySaveError(null);
+      toast.success(`${results.length} hasil prediksi berhasil disimpan ke History.`);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Kesalahan saat menyimpan ke History';
+      setHistorySaveError(message);
+      toast.error(`Prediksi selesai, tetapi gagal menyimpan ke History: ${message}`);
+    } finally {
+      setSavingHistory(false);
     }
   };
 
@@ -274,9 +332,12 @@ export default function BatchPredictionExcel() {
             Prediksi Massal (Batch) via File Excel / CSV
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Unggah berkas data mahasiswa untuk memprediksi risiko dropout secara simultan menggunakan model ensemble AWEL-PSO.
+            Unggah berkas data mahasiswa untuk memprediksi risiko dropout secara simultan. Hasil yang berhasil diproses juga disimpan ke History Prediksi.
           </p>
         </div>
+        {historySaveError && (
+          <p className="text-xs text-rose-600 dark:text-rose-400">Hasil prediksi tampil di halaman ini tetapi belum masuk History. Penyimpanan gagal: {historySaveError}</p>
+        )}
 
         <button
           onClick={downloadTemplate}
@@ -436,11 +497,21 @@ export default function BatchPredictionExcel() {
           <div className="flex items-center justify-between flex-wrap gap-3">
             <h3 className="text-base font-700 text-foreground">Hasil Prediksi Risiko Mahasiswa</h3>
             <div className="flex items-center gap-2">
+              {historySaveError && (
+                <button
+                  onClick={() => saveBatchHistory(batchResults)}
+                  disabled={savingHistory}
+                  className="px-3.5 py-2 rounded-lg border border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-600 hover:bg-amber-500/10"
+                >
+                  {savingHistory ? 'Menyimpan...' : 'Coba Simpan ke History Lagi'}
+                </button>
+              )}
               <button
                 onClick={() => {
                   setBatchResults(null);
                   setPreviewData([]);
                   setFile(null);
+                  setHistorySaveError(null);
                 }}
                 className="px-3.5 py-2 rounded-lg border border-border hover:bg-muted text-xs font-600 text-muted-foreground hover:text-foreground"
               >

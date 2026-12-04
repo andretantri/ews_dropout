@@ -8,6 +8,7 @@ import RiskBadge from '@/components/ui/RiskBadge';
 import PredictionDetailView from '@/components/PredictionDetailView';
 import { studentService, type RiskLevel } from '@/lib/studentService';
 import { getModelInfo } from '@/lib/apiService';
+import { toast } from 'sonner';
 
 type Row = {
   id: string;
@@ -53,6 +54,7 @@ export default function PredictionHistoryContent() {
   const [search, setSearch] = useState('');
   const [filterRisk, setFilterRisk] = useState('all');
   const [mounted, setMounted] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Detail modal — layout sama seperti desain /prediction-result
   const [selected, setSelected] = useState<Row | null>(null);
@@ -118,6 +120,45 @@ export default function PredictionHistoryContent() {
       } catch {
         // abaikan — fallback '—'
       }
+    }
+  };
+
+  const deletePrediction = async (row: Row) => {
+    if (!window.confirm(`Hapus riwayat prediksi untuk ${row.student_nama || row.student_nim || 'mahasiswa ini'}?`)) {
+      return;
+    }
+
+    setDeletingId(row.id);
+    try {
+      const response = await fetch(`/api/db/predictions/${encodeURIComponent(row.id)}`, {
+        method: 'DELETE',
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Gagal menghapus riwayat prediksi');
+
+      toast.success('Riwayat prediksi berhasil dihapus');
+      if (selected?.id === row.id) setSelected(null);
+
+      const query = new URLSearchParams({
+        page: String(page),
+        pageSize: String(PAGE_SIZE),
+        risk: filterRisk,
+        search,
+      });
+      const refreshResponse = await fetch(`/api/db/predictions?${query}`);
+      const refreshed = await refreshResponse.json();
+      if (!refreshResponse.ok) throw new Error(refreshed.error || 'Gagal memuat ulang History');
+      const data = refreshed.rows as Row[];
+      const total = Number(refreshed.count) || 0;
+      const nextPage = Math.max(1, Math.min(page, Math.ceil(total / PAGE_SIZE) || 1));
+      setCount(total);
+      if (nextPage !== page) setPage(nextPage);
+      else setRows(data as Row[]);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Kesalahan saat menghapus riwayat';
+      toast.error(message);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -237,6 +278,15 @@ export default function PredictionHistoryContent() {
                         >
                           <Icon name="UserIcon" size={14} />
                         </Link>
+                        <button
+                          onClick={() => deletePrediction(row)}
+                          disabled={deletingId === row.id}
+                          aria-label={`Hapus riwayat prediksi ${row.student_nama || row.student_nim || ''}`}
+                          title="Hapus riwayat prediksi"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-600 hover:bg-rose-500/10 transition-all disabled:opacity-50"
+                        >
+                          <Icon name={deletingId === row.id ? 'ArrowPathIcon' : 'TrashIcon'} size={14} className={deletingId === row.id ? 'animate-spin' : ''} />
+                        </button>
                       </div>
                     </td>
                   </tr>

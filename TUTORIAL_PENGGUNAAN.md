@@ -220,17 +220,28 @@ Hasil prediksi merupakan pendukung keputusan dan bukan diagnosis final.
    - identitas: `NIM`, `Nama`, `Program_Studi`, dan `Angkatan`;
    - demografi: `Jenis_Kelamin`, `Usia_Saat_Masuk`, `Status_Perkawinan`, `Jalur_Masuk`, `Waktu_Perkuliahan`, `Kewarganegaraan`, dan `Mahasiswa_Internasional`;
    - sosial ekonomi: `Pendidikan_Ibu`, `Pendidikan_Ayah`, `Pekerjaan_Ibu`, `Pekerjaan_Ayah`, `Stabilitas_Tempat_Tinggal`, `Kebutuhan_Dukungan_Akademik`, `Riwayat_Tunggakan_UKT`, `Kelancaran_Pembayaran_UKT`, dan `Status_Beasiswa`;
-   - akademik semester 1: `Mata_Kuliah_Diambil_Sem1`, `Aktivitas_Evaluasi_Sem1`, `Mata_Kuliah_Lulus_Sem1`, `Nilai_Akademik_Sem1`, dan `Mata_Kuliah_Tanpa_Evaluasi_Sem1`;
-   - akademik semester 2: `Mata_Kuliah_Diambil_Sem2`, `Aktivitas_Evaluasi_Sem2`, `Mata_Kuliah_Lulus_Sem2`, `Nilai_Akademik_Sem2`, dan `Mata_Kuliah_Tanpa_Evaluasi_Sem2`;
+   - akademik semester 1: `Aktivitas_Evaluasi_Sem1`, `Mata_Kuliah_Lulus_Sem1`, `Nilai_Akademik_Sem1`, dan `Mata_Kuliah_Tanpa_Evaluasi_Sem1`;
+   - akademik semester 2: `Aktivitas_Evaluasi_Sem2`, `Mata_Kuliah_Lulus_Sem2`, `Nilai_Akademik_Sem2`, dan `Mata_Kuliah_Tanpa_Evaluasi_Sem2`;
    - psikologis: `Motivasi_Belajar` dan `Stres_Akademik` menggunakan skala 1–5, sedangkan `Niat_Berhenti_Kuliah` menggunakan skala 1–3.
 
 Gunakan format titik koma (`;`) atau koma (`,`) sesuai template. Nilai kode numerik mengikuti pilihan pada form, misalnya jenis kelamin `1` untuk laki-laki dan `0` untuk perempuan, serta beasiswa/tunggakan `1` untuk ya dan `0` untuk tidak.
+
+Jumlah mata kuliah diambil dihitung otomatis dari aktivitas evaluasi dan mata kuliah tanpa evaluasi.
 5. Unggah atau tarik file ke area upload.
 6. Periksa data pada tabel pratinjau.
 7. Tekan **Jalankan Prediksi**.
-8. Gunakan **Export Hasil ke CSV** untuk menyimpan hasil.
+8. Hasil prediksi otomatis disimpan ke MySQL dan dapat dilihat di **History Prediksi**.
+9. Gunakan **Export Hasil ke CSV** untuk menyimpan salinan hasil.
 
 Batas pemrosesan batch maksimal 500 mahasiswa.
+
+### Menghapus riwayat prediksi
+
+1. Buka **History Prediksi**.
+2. Tekan ikon hapus pada baris prediksi yang ingin dihapus dan konfirmasi tindakan.
+3. Hanya entri riwayat yang dipilih yang dihapus; profil mahasiswa tetap ada. Ringkasan risiko mahasiswa diperbarui memakai prediksi terakhir yang masih tersimpan.
+
+Admin dan Program Studi dapat menghapus semua riwayat yang terlihat oleh mereka. Dosen Wali hanya dapat menghapus riwayat mahasiswa bimbingannya.
 
 ## 9. Prediksi Ulang Cepat
 
