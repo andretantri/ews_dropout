@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface UserProfile {
   id: string;
@@ -25,8 +26,28 @@ export default function UserManagementContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<UserProfile | null>(null);
   const [form, setForm] = useState({ email: '', full_name: '', role: 'Dosen Wali' as UserProfile['role'], password: '', student_nim: '', program_studi: '' });
+  const { appUser } = useAuth();
   const [prodiList, setProdiList] = useState<{ code: number; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteUser = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/db/users/${deleteTarget.id}`, { method: 'DELETE' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.error) throw new Error(json.error || 'Gagal menghapus user');
+      toast.success(`User ${deleteTarget.email} dihapus`);
+      setDeleteTarget(null);
+      fetchUsers();
+    } catch (err: any) {
+      toast.error('Gagal menghapus: ' + (err?.message || 'Error'));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -232,6 +253,11 @@ export default function UserManagementContent() {
                         <button onClick={() => toggleActive(u)} title={u.is_active ? 'Nonaktifkan' : 'Aktifkan'} className="p-1.5 rounded-lg hover:bg-muted/60 transition-colors">
                           <Icon name={u.is_active ? 'EyeSlashIcon' : 'EyeIcon'} size={15} className="text-muted-foreground" />
                         </button>
+                        {appUser?.id !== u.id && (
+                          <button onClick={() => setDeleteTarget(u)} title="Hapus User" className="p-1.5 rounded-lg hover:bg-rose-500/10 transition-colors">
+                            <Icon name="TrashIcon" size={15} className="text-rose-600" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -330,6 +356,25 @@ export default function UserManagementContent() {
             </button>
             <button onClick={handleSave} disabled={saving} className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-600 hover:bg-primary/90 disabled:opacity-50">
               {saving ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal isOpen={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Hapus Pengguna" size="sm">
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 p-3 rounded-lg bg-rose-500/10 border border-rose-500/20">
+            <Icon name="ExclamationTriangleIcon" size={18} className="text-rose-600 flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-foreground">
+              Yakin ingin menghapus akun <strong>{deleteTarget?.full_name}</strong> ({deleteTarget?.email})? Tindakan ini tidak dapat dibatalkan.
+            </p>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button onClick={() => setDeleteTarget(null)} className="px-4 py-2 rounded-lg border border-border text-sm font-600 text-foreground hover:bg-muted/60">
+              Batal
+            </button>
+            <button onClick={handleDeleteUser} disabled={deleting} className="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-600 hover:bg-rose-700 disabled:opacity-50">
+              {deleting ? 'Menghapus...' : 'Ya, Hapus'}
             </button>
           </div>
         </div>

@@ -38,3 +38,30 @@ export async function PATCH(
     return fail(e?.message || 'Gagal memperbarui user');
   }
 }
+
+// DELETE /api/db/users/[id] -> hapus user (Admin saja, tidak bisa hapus diri sendiri)
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const me = await getSessionUser(request);
+    if (!me || !hasPermission(me.role, 'users:manage')) return fail('Hanya Admin', 403);
+    const { id } = await params;
+    if (me.id === id) {
+      return fail('Tidak dapat menghapus akun Anda sendiri yang sedang login', 400);
+    }
+
+    const rows = await q<any[]>('SELECT id, email, role FROM user_profiles WHERE id = ?', [id]);
+    const target = rows[0];
+    if (!target) return fail('User tidak ditemukan', 404);
+
+    // Lepaskan penugasan dosen wali pada tabel students bila ada
+    await q('UPDATE students SET dosen_id = NULL WHERE dosen_id = ?', [id]);
+    await q('DELETE FROM user_profiles WHERE id = ?', [id]);
+    await logAudit(me, 'delete_user', { detail: `Hapus user ${target.email} (${target.role})` });
+    return ok({ success: true });
+  } catch (e: any) {
+    return fail(e?.message || 'Gagal menghapus user');
+  }
+}
