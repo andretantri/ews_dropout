@@ -23,6 +23,7 @@ export interface StudentRow {
   ipk: number;
   semester: number;
   dosen_id?: string | null;
+  dosen_nama?: string | null;
   created_at: string;
   updated_at: string;
 }

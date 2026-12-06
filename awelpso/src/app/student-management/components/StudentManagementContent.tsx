@@ -28,6 +28,10 @@ export default function StudentManagementContent() {
   const [filterProdi, setFilterProdi] = useState<string>('all');
   const [filterAngkatan, setFilterAngkatan] = useState<string>('all');
   const [filterIntervensi, setFilterIntervensi] = useState<string>('all');
+  const [filterDosen, setFilterDosen] = useState<string>('all');
+  const [dosenList, setDosenList] = useState<{ id: string; full_name: string; email: string }[]>([]);
+  const [bulkDosenId, setBulkDosenId] = useState<string>('');
+  const [assigningDosen, setAssigningDosen] = useState(false);
   const [sortField, setSortField] = useState<SortField>('probability');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -40,6 +44,7 @@ export default function StudentManagementContent() {
   const { appUser } = useAuth();
   const canDeleteStudent = hasPermission(appUser?.role, 'students:delete');
   const canImportStudents = hasPermission(appUser?.role, 'students:import');
+  const canAssignDosen = hasPermission(appUser?.role, 'students:assign_dosen');
   const canReadDataset = hasPermission(appUser?.role, 'dataset:read');
   const canWriteDataset = hasPermission(appUser?.role, 'dataset:write');
   const isAdmin = canDeleteStudent;
@@ -68,6 +73,57 @@ export default function StudentManagementContent() {
     studentService.getRiskThresholds().then(setThresholds).catch(() => {});
   }, [fetchStudents, fetchDatasetCount]);
 
+  useEffect(() => {
+    if (!canAssignDosen) return;
+    fetch('/api/db/users?role=Dosen+Wali')
+      .then(r => r.json())
+      .then(j => {
+        if (Array.isArray(j)) setDosenList(j);
+      })
+      .catch(() => {});
+  }, [canAssignDosen]);
+
+  const dosenGroups = useMemo(() => {
+    const counts = new Map<string, number>();
+    let unassigned = 0;
+    for (const s of students) {
+      if (s.dosen_id) counts.set(s.dosen_id, (counts.get(s.dosen_id) || 0) + 1);
+      else unassigned++;
+    }
+    return {
+      groups: dosenList.map(d => ({
+        id: d.id,
+        name: d.full_name || d.email,
+        count: counts.get(d.id) || 0,
+      })),
+      unassigned,
+    };
+  }, [students, dosenList]);
+
+  const handleBulkAssignDosen = async () => {
+    if (selectedIds.size === 0) return;
+    setAssigningDosen(true);
+    try {
+      const res = await fetch('/api/db/students/assign-dosen', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentIds: Array.from(selectedIds),
+          dosen_id: bulkDosenId || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.error) throw new Error(json.error || 'Gagal menugaskan dosen wali');
+      toast.success(`${json.updated} mahasiswa berhasil ditugaskan`);
+      setSelectedIds(new Set());
+      fetchStudents();
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menugaskan dosen wali');
+    } finally {
+      setAssigningDosen(false);
+    }
+  };
+
   const prodiList = Array.from(new Set(students.map(s => s.program_studi)));
   const angkatanList = Array.from(new Set(students.map(s => s.angkatan))).sort();
 
@@ -85,6 +141,8 @@ export default function StudentManagementContent() {
     if (filterProdi !== 'all') result = result.filter(s => s.program_studi === filterProdi);
     if (filterAngkatan !== 'all') result = result.filter(s => s.angkatan === filterAngkatan);
     if (filterIntervensi !== 'all') result = result.filter(s => s.intervention_status === filterIntervensi);
+    if (filterDosen === 'unassigned') result = result.filter(s => !s.dosen_id);
+    else if (filterDosen !== 'all') result = result.filter(s => s.dosen_id === filterDosen);
     result.sort((a, b) => {
       const av = a[sortField];
       const bv = b[sortField];
@@ -96,7 +154,7 @@ export default function StudentManagementContent() {
         : String(bv).localeCompare(String(av));
     });
     return result;
-  }, [students, search, filterRisk, filterProdi, filterAngkatan, filterIntervensi, sortField, sortDir]);
+  }, [students, search, filterRisk, filterProdi, filterAngkatan, filterIntervensi, filterDosen, sortField, sortDir]);
 
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
   const paginated = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -338,6 +396,59 @@ export default function StudentManagementContent() {
       {/* Tab: Students (existing table) */}
       {activeTab === 'students' && (
         <>
+          {/* Pengelompokan Mahasiswa per Dosen Wali (Admin & Program Studi) */}
+          {canAssignDosen && (dosenGroups.groups.length > 0 || dosenGroups.unassigned > 0) && (
+            <div className="bg-card rounded-xl border border-border shadow-card p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-xs font-700 uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Icon name="UsersIcon" size={14} className="text-primary" />
+                  Pengelompokan per Dosen Wali
+                </p>
+                <span className="text-[11px] text-muted-foreground">
+                  Klik kelompok untuk memfilter mahasiswa, atau centang mahasiswa untuk menugaskan Dosen Wali
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setFilterDosen('all'); setCurrentPage(1); }}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-600 transition-all ${
+                    filterDosen === 'all'
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-muted/20 text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Semua ({students.length})
+                </button>
+                {dosenGroups.groups.map(g => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => { setFilterDosen(g.id); setCurrentPage(1); }}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-600 transition-all ${
+                      filterDosen === g.id
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border bg-muted/20 text-foreground hover:border-primary/40'
+                    }`}
+                  >
+                    {g.name} <span className="ml-1 opacity-75">({g.count})</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => { setFilterDosen('unassigned'); setCurrentPage(1); }}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-600 transition-all ${
+                    filterDosen === 'unassigned'
+                      ? 'border-amber-500 bg-amber-500/10 text-amber-600'
+                      : 'border-border bg-muted/20 text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Belum Ada Dosen Wali ({dosenGroups.unassigned})
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Filters */}
           <div className="bg-card rounded-xl border border-border shadow-card p-4">
             <div className="flex flex-wrap gap-3">
@@ -391,11 +502,24 @@ export default function StudentManagementContent() {
                 <option value="Proses">Proses</option>
                 <option value="Selesai">Selesai</option>
               </select>
-              {(search || filterRisk !== 'all' || filterProdi !== 'all' || filterAngkatan !== 'all' || filterIntervensi !== 'all') && (
+              {canAssignDosen && (
+                <select
+                  value={filterDosen}
+                  onChange={e => { setFilterDosen(e.target.value); setCurrentPage(1); }}
+                  className="px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring transition-all"
+                >
+                  <option value="all">Semua Dosen Wali</option>
+                  <option value="unassigned">Belum Ada Dosen Wali</option>
+                  {dosenList.map(d => (
+                    <option key={`filter-dosen-${d.id}`} value={d.id}>{d.full_name || d.email}</option>
+                  ))}
+                </select>
+              )}
+              {(search || filterRisk !== 'all' || filterProdi !== 'all' || filterAngkatan !== 'all' || filterIntervensi !== 'all' || filterDosen !== 'all') && (
                 <button
                   onClick={() => {
                     setSearch(''); setFilterRisk('all'); setFilterProdi('all');
-                    setFilterAngkatan('all'); setFilterIntervensi('all'); setCurrentPage(1);
+                    setFilterAngkatan('all'); setFilterIntervensi('all'); setFilterDosen('all'); setCurrentPage(1);
                   }}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-sm font-500 text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all"
                 >
@@ -408,9 +532,31 @@ export default function StudentManagementContent() {
 
           {/* Bulk action bar */}
           {selectedIds.size > 0 && (
-            <div className="flex items-center justify-between bg-primary/10 border border-primary/30 rounded-xl px-4 py-3 animate-slide-up">
+            <div className="flex items-center justify-between flex-wrap gap-3 bg-primary/10 border border-primary/30 rounded-xl px-4 py-3 animate-slide-up">
               <span className="text-sm font-600 text-primary">{selectedIds.size} mahasiswa dipilih</span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {canAssignDosen && (
+                  <>
+                    <select
+                      value={bulkDosenId}
+                      onChange={e => setBulkDosenId(e.target.value)}
+                      className="text-xs px-2.5 py-1.5 rounded-lg border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    >
+                      <option value="">— Lepas / Tanpa Dosen Wali —</option>
+                      {dosenList.map(d => (
+                        <option key={`bulk-dosen-${d.id}`} value={d.id}>{d.full_name || d.email}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleBulkAssignDosen}
+                      disabled={assigningDosen}
+                      className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90 disabled:opacity-50 transition-all"
+                    >
+                      {assigningDosen ? 'Menyimpan...' : 'Tugaskan Dosen Wali'}
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={() => setSelectedIds(new Set())}
                   className="p-1.5 rounded-lg hover:bg-muted/60 transition-colors"
@@ -458,13 +604,14 @@ export default function StudentManagementContent() {
                         </div>
                       </th>
                     ))}
+                    <th className="py-3 px-4 text-left text-xs font-600 uppercase tracking-wider text-muted-foreground">Dosen Wali</th>
                     <th className="py-3 px-4 text-left text-xs font-600 uppercase tracking-wider text-muted-foreground">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={12} className="py-16 text-center">
+                      <td colSpan={13} className="py-16 text-center">
                         <div className="flex flex-col items-center gap-3">
                           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                           <p className="text-sm text-muted-foreground">Memuat data mahasiswa...</p>
@@ -473,7 +620,7 @@ export default function StudentManagementContent() {
                     </tr>
                   ) : paginated.length === 0 ? (
                     <tr>
-                      <td colSpan={12} className="py-16 text-center">
+                      <td colSpan={13} className="py-16 text-center">
                         <Icon name="UsersIcon" size={40} className="text-muted-foreground mx-auto mb-3" />
                         <p className="text-sm font-600 text-foreground">Tidak ada mahasiswa ditemukan</p>
                         <p className="text-xs text-muted-foreground mt-1">Coba ubah filter atau kata kunci pencarian</p>
@@ -531,6 +678,13 @@ export default function StudentManagementContent() {
                           <InterventionStatusBadge status={student.intervention_status} />
                         </td>
                         <td className="py-3 px-4 text-xs text-muted-foreground">{student.last_prediction || '—'}</td>
+                        <td className="py-3 px-4 text-xs">
+                          {student.dosen_nama ? (
+                            <span className="font-600 text-foreground">{student.dosen_nama}</span>
+                          ) : (
+                            <span className="text-muted-foreground italic">Belum ditugaskan</span>
+                          )}
+                        </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                             <Link

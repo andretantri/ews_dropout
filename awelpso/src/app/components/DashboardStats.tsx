@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import { studentService, type DashboardStats } from '@/lib/studentService';
-import { getModelMetrics } from '@/lib/apiService';
+import { getModelInfo, getModelMetrics } from '@/lib/apiService';
 
 export default function DashboardStats() {
   const [stats, setStats] = useState<DashboardStats>({
@@ -23,7 +23,13 @@ export default function DashboardStats() {
       studentService.getDashboardStats(),
       studentService.getDatasetCount(),
       studentService.getAllStudents().catch(() => []),
-      getModelMetrics().catch(() => null),
+      getModelInfo()
+        .then(async (info) => {
+          if (info?.metrics?.accuracy !== undefined) return info;
+          if (info?.version) return await getModelMetrics(info.version);
+          return null;
+        })
+        .catch(() => null),
     ])
       .then(([s, count, students, metrics]) => {
         setStats(s);
@@ -32,9 +38,9 @@ export default function DashboardStats() {
           const withAction = students.filter(st => st.intervention_status !== 'Belum Dilakukan').length;
           setInterventionRate(Math.round((withAction / students.length) * 100));
         }
-        if (metrics?.metrics?.accuracy) {
-          setModelAcc((metrics.metrics.accuracy * 100).toFixed(2) + '%');
-          setModelVersion(metrics.version);
+        if (metrics?.metrics?.accuracy !== undefined && metrics?.metrics?.accuracy !== null) {
+          setModelAcc((Number(metrics.metrics.accuracy) * 100).toFixed(2) + '%');
+          setModelVersion(metrics.version || null);
         }
       })
       .catch(err => console.log('DashboardStats fetch error:', err?.message))
