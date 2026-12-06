@@ -190,29 +190,42 @@ export default function LoginForm() {
               </div>
             </div>
 
-            {/* Email */}
+            {/* Email / NIM */}
             <div>
               <label htmlFor="email" className="block text-sm font-600 text-foreground mb-1.5">
-                Email Institusi
+                {selectedRole === 'Mahasiswa' ? 'NIM atau Email Institusi' : 'Email Institusi'}
               </label>
               <div className="relative">
                 <Icon name="EnvelopeIcon" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   id="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="nama@politeknik.ac.id"
+                  type={selectedRole === 'Mahasiswa' ? 'text' : 'email'}
+                  autoComplete="username"
+                  placeholder={selectedRole === 'Mahasiswa' ? '2023310001 atau nama@politeknik.ac.id' : 'nama@politeknik.ac.id'}
                   className={`w-full pl-9 pr-4 py-2.5 rounded-lg border bg-input text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent transition-all ${
                     errors.email ? 'border-accent' : 'border-border'
                   }`}
                   {...register('email', {
-                    required: 'Email wajib diisi',
-                    pattern: { value: /\S+@\S+\.\S+/, message: 'Format email tidak valid' },
+                    required: selectedRole === 'Mahasiswa' ? 'NIM atau email wajib diisi' : 'Email wajib diisi',
+                    validate: (val) => {
+                      const v = (val || '').trim();
+                      if (selectedRole === 'Mahasiswa') {
+                        return /^\d{10}$/.test(v) || /\S+@\S+\.\S+/.test(v)
+                          ? true
+                          : 'Masukkan 10 digit NIM atau email yang valid';
+                      }
+                      return /\S+@\S+\.\S+/.test(v) ? true : 'Format email tidak valid';
+                    },
                   })}
                 />
               </div>
               {errors.email && (
                 <p className="text-xs text-accent mt-1">{errors.email.message}</p>
+              )}
+              {selectedRole === 'Mahasiswa' && (
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Mahasiswa dapat login menggunakan NIM sebagai username.
+                </p>
               )}
             </div>
 

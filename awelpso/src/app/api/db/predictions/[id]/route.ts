@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { db, fail, ok } from '@/lib/db';
-import { getSessionUser, isPrivileged } from '@/lib/auth';
+import { canAccessStudent, getSessionUser } from '@/lib/auth';
+import { hasPermission } from '@/lib/rbac';
 
 export async function DELETE(
   request: NextRequest,
@@ -12,7 +13,7 @@ export async function DELETE(
   try {
     const me = await getSessionUser(request);
     if (!me) return fail('Belum login', 401);
-    if (!isPrivileged(me) && me.role !== 'Dosen Wali') {
+    if (!hasPermission(me.role, 'predictions:create')) {
       return fail('Role tidak diizinkan menghapus riwayat prediksi', 403);
     }
 
@@ -22,7 +23,7 @@ export async function DELETE(
     transactionStarted = true;
 
     const [rows] = await connection.query<any[]>(
-      `SELECT p.id, p.student_id, s.nim, s.dosen_id
+      `SELECT p.id, p.student_id, s.nim, s.dosen_id, s.program_studi
        FROM predictions p
        JOIN students s ON s.id = p.student_id
        WHERE p.id = ?
@@ -35,10 +36,15 @@ export async function DELETE(
       transactionStarted = false;
       return fail('Riwayat prediksi tidak ditemukan', 404);
     }
-    if (me.role === 'Dosen Wali' && prediction.dosen_id !== me.id) {
+    const denied = canAccessStudent(me, {
+      nim: prediction.nim,
+      dosen_id: prediction.dosen_id || null,
+      program_studi: prediction.program_studi || null,
+    });
+    if (denied) {
       await connection.rollback();
       transactionStarted = false;
-      return fail('Anda hanya dapat menghapus riwayat mahasiswa bimbingan sendiri', 403);
+      return fail(denied, 403);
     }
 
     await connection.query('DELETE FROM predictions WHERE id = ?', [id]);

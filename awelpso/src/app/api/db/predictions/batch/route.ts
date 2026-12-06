@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { db, fail, ok } from '@/lib/db';
-import { getSessionUser, isPrivileged } from '@/lib/auth';
+import { canAccessStudent, getSessionUser } from '@/lib/auth';
+import { hasPermission } from '@/lib/rbac';
 
 type BatchPredictionRecord = {
   nim: string;
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest) {
   try {
     const me = await getSessionUser(request);
     if (!me) return fail('Belum login', 401);
-    if (!isPrivileged(me) && me.role !== 'Dosen Wali') {
+    if (!hasPermission(me.role, 'predictions:create')) {
       return fail('Role tidak diizinkan menyimpan prediksi batch', 403);
     }
 
@@ -72,8 +73,15 @@ export async function POST(request: NextRequest) {
         [nim]
       );
       const existing = existingRows[0];
-      if (me.role === 'Dosen Wali' && existing?.dosen_id && existing.dosen_id !== me.id) {
-        throw httpError(`Mahasiswa NIM ${nim} bukan mahasiswa bimbingan Anda`, 403);
+      if (existing) {
+        const denied = canAccessStudent(me, {
+          nim,
+          dosen_id: existing.dosen_id || null,
+          program_studi: existing.program_studi || null,
+        });
+        if (denied) throw httpError(denied, 403);
+      } else if (me.role === 'Program Studi' && me.program_studi && record.programStudi?.trim() && record.programStudi.trim() !== me.program_studi) {
+        throw httpError(`Mahasiswa NIM ${nim} di luar program studi Anda`, 403);
       }
 
       const probability = Math.round(Number(record.probability) * 10000) / 100;

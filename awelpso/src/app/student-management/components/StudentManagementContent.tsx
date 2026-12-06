@@ -39,9 +39,16 @@ export default function StudentManagementContent() {
   const [thresholds, setThresholds] = useState({ high: 70, medium: 40 });
   const { appUser } = useAuth();
   const canDeleteStudent = hasPermission(appUser?.role, 'students:delete');
+  const canImportStudents = hasPermission(appUser?.role, 'students:import');
   const canReadDataset = hasPermission(appUser?.role, 'dataset:read');
   const canWriteDataset = hasPermission(appUser?.role, 'dataset:write');
   const isAdmin = canDeleteStudent;
+
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importingStudents, setImportingStudents] = useState(false);
+  const [passwordHint, setPasswordHint] = useState('<NIM>@awelpso!2026');
+  const [importSummary, setImportSummary] = useState<any>(null);
 
   const fetchStudents = useCallback(() => {
     setLoading(true);
@@ -110,6 +117,55 @@ export default function StudentManagementContent() {
   const toggleSelectAll = () => {
     if (selectedIds.size === paginated.length) setSelectedIds(new Set());
     else setSelectedIds(new Set(paginated.map(s => s.id)));
+  };
+
+  const openImportStudentsModal = async () => {
+    setImportFile(null);
+    setImportSummary(null);
+    setImportModalOpen(true);
+    try {
+      const res = await fetch('/api/db/students/import');
+      const j = await res.json();
+      if (res.ok && j?.password_hint) setPasswordHint(j.password_hint);
+    } catch { /* fallback */ }
+  };
+
+  const downloadStudentMasterTemplate = () => {
+    const headers = ['NIM', 'Nama', 'Program_Studi', 'Angkatan', 'Gender', 'Email', 'Dosen_Wali_Email'];
+    const sample = [
+      ['2023310001', 'Ahmad Fauzi', 'Teknik Informatika', '2023', 'L', '', 'dosenwali@politeknik.ac.id'],
+      ['2023310002', 'Siti Rahmawati', 'Akuntansi', '2023', 'P', 'siti.r@politeknik.ac.id', ''],
+    ];
+    const csv = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(';'), ...sample.map(r => r.join(';'))].join('\n');
+    const link = document.createElement('a');
+    link.href = encodeURI(csv);
+    link.download = 'template_master_mahasiswa.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success('Template master mahasiswa diunduh');
+  };
+
+  const handleImportStudents = async () => {
+    if (!importFile) {
+      toast.error('Pilih file CSV terlebih dahulu');
+      return;
+    }
+    setImportingStudents(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', importFile);
+      const res = await fetch('/api/db/students/import', { method: 'POST', body: fd });
+      const json = await res.json();
+      if (!res.ok || json.error) throw new Error(json.error || 'Import gagal');
+      setImportSummary(json);
+      toast.success(`Import selesai: ${json.studentsInserted} baru, ${json.accountsCreated} akun dibuat`);
+      fetchStudents();
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengimpor mahasiswa');
+    } finally {
+      setImportingStudents(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -204,6 +260,16 @@ export default function StudentManagementContent() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {canImportStudents && (
+            <button
+              onClick={openImportStudentsModal}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-sm font-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 transition-all"
+              title="Import daftar mahasiswa dan buat akun login Mahasiswa otomatis"
+            >
+              <Icon name="UserPlusIcon" size={16} />
+              <span>Import Mahasiswa</span>
+            </button>
+          )}
           {canReadDataset && (
             <button
               onClick={exportFullDataset}
@@ -578,6 +644,80 @@ export default function StudentManagementContent() {
               className="px-4 py-2 rounded-lg bg-accent text-accent-foreground text-sm font-600 hover:bg-accent/90 transition-all active:scale-95"
             >
               Ya, Hapus Data
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Import Master Mahasiswa Modal */}
+      <Modal
+        isOpen={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        title="Import Master Mahasiswa & Akun Login"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 text-xs space-y-1">
+            <p className="font-600 text-foreground">Otomatisasi Akun Login Mahasiswa:</p>
+            <p className="text-muted-foreground">
+              Mahasiswa yang belum memiliki akun akan dibuatkan akun otomatis dengan username <strong>NIM</strong> dan password default <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-foreground">{passwordHint}</code>.
+            </p>
+            {isAdmin && (
+              <p className="text-muted-foreground">
+                Format password default dapat diubah di <Link href="/reference-data" className="text-primary underline">Referensi Data → Pengaturan</Link> (<code className="font-mono">student_account_config</code>).
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Format kolom: NIM, Nama, Program_Studi, Angkatan, Gender, Email, Dosen_Wali_Email</span>
+            <button
+              type="button"
+              onClick={downloadStudentMasterTemplate}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-600 hover:bg-muted/60 flex-shrink-0"
+            >
+              <Icon name="ArrowDownTrayIcon" size={14} />
+              Unduh Template
+            </button>
+          </div>
+
+          <div>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={e => setImportFile(e.target.files?.[0] || null)}
+              className="w-full text-sm file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-600 file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
+            />
+          </div>
+
+          {importSummary && (
+            <div className="p-3 rounded-lg border border-border bg-muted/30 text-xs space-y-1">
+              <p className="font-600 text-foreground">
+                Hasil: {importSummary.studentsInserted} mahasiswa baru · {importSummary.studentsUpdated} diperbarui · {importSummary.accountsCreated} akun login dibuat · {importSummary.skipped} dilewati
+              </p>
+              {Array.isArray(importSummary.errors) && importSummary.errors.length > 0 && (
+                <ul className="list-disc pl-4 text-rose-600 space-y-0.5 max-h-28 overflow-y-auto">
+                  {importSummary.errors.map((err: string, idx: number) => (
+                    <li key={idx}>{err}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2">
+            <button
+              onClick={() => setImportModalOpen(false)}
+              className="px-4 py-2 rounded-lg border border-border text-sm font-600 hover:bg-muted/60"
+            >
+              Tutup
+            </button>
+            <button
+              onClick={handleImportStudents}
+              disabled={importingStudents || !importFile}
+              className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-600 hover:bg-primary/90 disabled:opacity-50"
+            >
+              {importingStudents ? 'Mengimpor...' : 'Import Sekarang'}
             </button>
           </div>
         </div>

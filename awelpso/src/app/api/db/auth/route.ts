@@ -16,15 +16,22 @@ export async function GET(request: NextRequest) {
   return ok({ ...me, isDemo: false });
 }
 
-// POST /api/db/auth {email, password, role} -> verifikasi ke user_profiles + cocokkan role
+// POST /api/db/auth {email/identifier, password, role} -> verifikasi ke user_profiles + cocokkan role
 export async function POST(request: NextRequest) {
   try {
-    const { email, password, role } = await request.json();
-    if (!email || !password) return fail('Email dan password wajib diisi', 400);
+    const { email, identifier, password, role } = await request.json();
+    const loginRaw = String(identifier ?? email ?? '').trim();
+    if (!loginRaw || !password) return fail('Email/NIM dan password wajib diisi', 400);
     if (!role || !isValidRole(role)) return fail('Role pengguna tidak valid', 400);
 
-    const cleanEmail = String(email).trim().toLowerCase();
-    const rows = await q<any[]>('SELECT * FROM user_profiles WHERE LOWER(TRIM(email)) = ?', [cleanEmail]);
+    const cleanLogin = loginRaw.toLowerCase();
+    const rows =
+      role === 'Mahasiswa'
+        ? await q<any[]>(
+            'SELECT * FROM user_profiles WHERE LOWER(TRIM(email)) = ? OR (role = ? AND TRIM(student_nim) = ?) LIMIT 1',
+            [cleanLogin, 'Mahasiswa', loginRaw]
+          )
+        : await q<any[]>('SELECT * FROM user_profiles WHERE LOWER(TRIM(email)) = ?', [cleanLogin]);
     const u = rows[0];
     if (!u || !u.is_active) return fail('Email atau password salah', 401);
     if (!u.password_hash) return fail('Email atau password salah', 401);
@@ -36,7 +43,7 @@ export async function POST(request: NextRequest) {
       return fail(`Akun ini terdaftar sebagai ${u.role}, bukan ${role}`, 403);
     }
 
-    const name: string = u.full_name || cleanEmail.split('@')[0];
+    const name: string = u.full_name || String(u.email || cleanLogin).split('@')[0];
     await logAudit(
       { id: u.id, email: u.email, role: u.role },
       'login',

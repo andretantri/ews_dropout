@@ -101,9 +101,19 @@ async function main() {
   await conn.execute(
     `INSERT INTO app_settings (\`key\`, value, description) VALUES
      ('risk_thresholds', ?, 'Batas probabilitas (%) penentu High Risk dan Medium Risk'),
-     ('institusi', ?, 'Identitas institusi yang tampil di aplikasi')
+     ('institusi', ?, 'Identitas institusi yang tampil di aplikasi'),
+     ('student_account_config', ?, 'Pengaturan akun & password default mahasiswa saat import (mode: nim_suffix | fixed)')
      ON DUPLICATE KEY UPDATE value=VALUES(value)`,
-    [JSON.stringify({ high: 70, medium: 40 }), JSON.stringify({ nama: 'Politeknik Negeri', singkatan: 'AWEL-PSO' })]
+    [
+      JSON.stringify({ high: 70, medium: 40 }),
+      JSON.stringify({ nama: 'Politeknik Negeri', singkatan: 'AWEL-PSO' }),
+      JSON.stringify({
+        password_mode: 'nim_suffix',
+        password_suffix: '@awelpso!2026',
+        fixed_password: '',
+        email_domain: 'student.politeknik.ac.id',
+      }),
+    ]
   );
   console.log('settings ok');
 

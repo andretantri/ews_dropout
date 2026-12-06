@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import RiskBadge from '@/components/ui/RiskBadge';
 import { API_BASE_URL } from '@/lib/apiConfig';
 import { FALLBACK_PRODI } from '@/lib/reference';
+import { studentService, type StudentRow } from '@/lib/studentService';
 import { toast } from 'sonner';
 
 interface BatchResultItem {
@@ -28,6 +29,81 @@ export default function BatchPredictionExcel() {
   const [historySaveError, setHistorySaveError] = useState<string | null>(null);
   const [savingHistory, setSavingHistory] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [students, setStudents] = useState<StudentRow[]>([]);
+  const [loadingStudents, setLoadingStudents] = useState(true);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    studentService.getAllStudents()
+      .then(setStudents)
+      .catch(() => {})
+      .finally(() => setLoadingStudents(false));
+  }, []);
+
+  const filteredStudents = useMemo(() => {
+    if (!studentSearch.trim()) return students;
+    const q = studentSearch.toLowerCase();
+    return students.filter(s =>
+      s.nim.includes(q) || s.nama.toLowerCase().includes(q) || s.program_studi.toLowerCase().includes(q)
+    );
+  }, [students, studentSearch]);
+
+  const toggleStudent = (id: string) => {
+    setSelectedStudentIds(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllFiltered = () => {
+    const allSelected = filteredStudents.length > 0 && filteredStudents.every(s => selectedStudentIds.has(s.id));
+    setSelectedStudentIds(prev => {
+      const next = new Set(prev);
+      if (allSelected) filteredStudents.forEach(s => next.delete(s.id));
+      else filteredStudents.forEach(s => next.add(s.id));
+      return next;
+    });
+  };
+
+  const downloadPrefilledTemplate = () => {
+    const chosen = students.filter(s => selectedStudentIds.has(s.id));
+    if (chosen.length === 0) {
+      toast.error('Pilih minimal 1 mahasiswa terlebih dahulu');
+      return;
+    }
+    const headers = [
+      'NIM', 'Nama', 'Program_Studi', 'Angkatan', 'Jenis_Kelamin',
+      'Usia_Saat_Masuk', 'Status_Perkawinan', 'Jalur_Masuk', 'Waktu_Perkuliahan',
+      'Kewarganegaraan', 'Mahasiswa_Internasional', 'Pendidikan_Ibu', 'Pendidikan_Ayah',
+      'Pekerjaan_Ibu', 'Pekerjaan_Ayah', 'Stabilitas_Tempat_Tinggal', 'Kebutuhan_Dukungan_Akademik',
+      'Riwayat_Tunggakan_UKT', 'Kelancaran_Pembayaran_UKT', 'Status_Beasiswa',
+      'Aktivitas_Evaluasi_Sem1', 'Mata_Kuliah_Lulus_Sem1', 'Nilai_Akademik_Sem1', 'Mata_Kuliah_Tanpa_Evaluasi_Sem1',
+      'Aktivitas_Evaluasi_Sem2', 'Mata_Kuliah_Lulus_Sem2', 'Nilai_Akademik_Sem2', 'Mata_Kuliah_Tanpa_Evaluasi_Sem2',
+      'Motivasi_Belajar', 'Stres_Akademik', 'Niat_Berhenti_Kuliah',
+    ];
+    const rows = chosen.map(s => [
+      s.nim,
+      `"${s.nama.replace(/"/g, '""')}"`,
+      `"${(s.program_studi || '').replace(/"/g, '""')}"`,
+      s.angkatan || '2023',
+      s.gender === 'P' ? '0' : '1',
+      '19', '1', '1', '1', '1', '0', '3', '3', '1', '1', '1', '0', '0', '1', '0',
+      '8', '8', String(s.ipk || 3.0), '0',
+      '8', '8', String(s.ipk || 3.0), '0',
+      '3', '2', '1',
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
+    const link = document.createElement('a');
+    link.setAttribute('href', encodeURI(csvContent));
+    link.setAttribute('download', `template_batch_${chosen.length}_mahasiswa.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success(`Template batch untuk ${chosen.length} mahasiswa berhasil diunduh`);
+  };
 
   // Template CSV Generator
   const downloadTemplate = () => {
@@ -344,9 +420,83 @@ export default function BatchPredictionExcel() {
           className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary text-xs font-700 transition-all flex-shrink-0"
         >
           <Icon name="ArrowDownTrayIcon" size={16} />
-          <span>Download Template CSV</span>
+          <span>Download Template Contoh</span>
         </button>
       </div>
+
+      {/* Pilih Mahasiswa Terdaftar untuk Template Batch */}
+      {!batchResults && (
+        <div className="p-5 rounded-2xl bg-card border border-border shadow-card space-y-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <h3 className="text-sm font-700 text-foreground flex items-center gap-2">
+                <Icon name="UsersIcon" size={16} className="text-primary" />
+                1. Pilih Mahasiswa Terdaftar (Opsional — Isi Identitas Otomatis)
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Centang mahasiswa yang ingin diprediksi lalu unduh CSV agar NIM, Nama, Prodi, dan Angkatan tidak perlu diketik ulang.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={downloadPrefilledTemplate}
+              disabled={selectedStudentIds.size === 0}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90 disabled:opacity-40 transition-all"
+            >
+              <Icon name="ArrowDownTrayIcon" size={14} />
+              <span>Unduh Template ({selectedStudentIds.size} Mahasiswa)</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <input
+              type="text"
+              value={studentSearch}
+              onChange={e => setStudentSearch(e.target.value)}
+              placeholder="Cari NIM, nama, atau prodi..."
+              className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-border bg-input text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <button
+              type="button"
+              onClick={toggleAllFiltered}
+              disabled={filteredStudents.length === 0}
+              className="px-3 py-1.5 rounded-lg border border-border text-xs font-600 hover:bg-muted/60 disabled:opacity-40"
+            >
+              {filteredStudents.length > 0 && filteredStudents.every(s => selectedStudentIds.has(s.id))
+                ? 'Batal Pilih Semua'
+                : `Pilih Semua (${filteredStudents.length})`}
+            </button>
+          </div>
+
+          {loadingStudents ? (
+            <p className="text-xs text-muted-foreground py-2">Memuat daftar mahasiswa...</p>
+          ) : filteredStudents.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-2">
+              Belum ada mahasiswa terdaftar pada scope Anda. Silakan import master mahasiswa terlebih dahulu di menu Data Mahasiswa atau gunakan Template Contoh.
+            </p>
+          ) : (
+            <div className="max-h-48 overflow-y-auto border border-border rounded-xl divide-y divide-border">
+              {filteredStudents.map(s => (
+                <label
+                  key={s.id}
+                  className="flex items-center gap-3 px-3 py-2 text-xs hover:bg-muted/40 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedStudentIds.has(s.id)}
+                    onChange={() => toggleStudent(s.id)}
+                    className="rounded border-border"
+                  />
+                  <span className="font-mono font-600 text-foreground w-24 flex-shrink-0">{s.nim}</span>
+                  <span className="font-600 text-foreground flex-1 truncate">{s.nama}</span>
+                  <span className="text-muted-foreground hidden sm:inline">{s.program_studi}</span>
+                  <span className="text-muted-foreground">{s.angkatan}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Upload Zone */}
       {!batchResults && (

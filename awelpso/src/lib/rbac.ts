@@ -4,6 +4,7 @@ export type UserRole = (typeof ROLES)[number];
 export type Permission =
   | 'dashboard:view'
   | 'students:read'
+  | 'students:import'
   | 'students:assign_dosen'
   | 'students:delete'
   | 'predictions:create'
@@ -22,6 +23,7 @@ export type Permission =
 const ALL_PERMISSIONS: Permission[] = [
   'dashboard:view',
   'students:read',
+  'students:import',
   'students:assign_dosen',
   'students:delete',
   'predictions:create',
@@ -43,6 +45,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
   'Program Studi': new Set<Permission>([
     'dashboard:view',
     'students:read',
+    'students:import',
     'students:assign_dosen',
     'predictions:create',
     'predictions:history',
