@@ -7,6 +7,7 @@ import {
   studentScopeCondition,
 } from '@/lib/auth';
 import { hasPermission } from '@/lib/rbac';
+import { ensureStudentAccount } from '@/lib/studentAccount';
 
 // GET /api/db/predictions?page&pageSize&risk&search -> riwayat + join students (sesuai hak akses)
 export async function GET(request: NextRequest) {
@@ -123,6 +124,8 @@ export async function POST(request: NextRequest) {
       [studentId, today, prob, b.riskLevel || 'Low Risk', b.prediction || 'Tidak Dropout',
         b.modelVersion || 'AWEL-PSO-v1.0']
     );
+
+    await ensureStudentAccount(null, { nim: String(nim), nama: String(b.nama) });
 
     await logAudit(me, 'predict', {
       student_id: studentId,

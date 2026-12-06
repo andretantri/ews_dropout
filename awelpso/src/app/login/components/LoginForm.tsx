@@ -26,6 +26,8 @@ export default function LoginForm() {
     register,
     handleSubmit,
     setValue,
+    getValues,
+    clearErrors,
     watch,
     formState: { errors },
   } = useForm<LoginFormData>({
@@ -167,7 +169,7 @@ export default function LoginForm() {
             <p className="text-muted-foreground text-sm">AWEL-PSO Early Warning System — Politeknik Negeri</p>
           </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
             {/* Role selector */}
             <div>
               <label className="block text-sm font-600 text-foreground mb-1.5">
@@ -178,7 +180,10 @@ export default function LoginForm() {
                   <button
                     key={`role-${role}`}
                     type="button"
-                    onClick={() => setValue('role', role)}
+                    onClick={() => {
+                      setValue('role', role);
+                      clearErrors('email');
+                    }}
                     className={`py-2 px-3 rounded-lg border text-xs font-600 transition-all duration-150 ${
                       selectedRole === role
                         ? 'border-[#1e40af] bg-[rgba(30,64,175,0.08)] text-[#1e40af]' :'border-border bg-card text-muted-foreground hover:border-[#1e40af]/40 hover:text-foreground'
@@ -206,13 +211,18 @@ export default function LoginForm() {
                     errors.email ? 'border-accent' : 'border-border'
                   }`}
                   {...register('email', {
-                    required: selectedRole === 'Mahasiswa' ? 'NIM atau email wajib diisi' : 'Email wajib diisi',
                     validate: (val) => {
                       const v = (val || '').trim();
-                      if (selectedRole === 'Mahasiswa') {
-                        return /^\d{10}$/.test(v) || /\S+@\S+\.\S+/.test(v)
+                      const currentRole = getValues('role');
+                      if (!v) {
+                        return currentRole === 'Mahasiswa'
+                          ? 'NIM atau email wajib diisi'
+                          : 'Email wajib diisi';
+                      }
+                      if (currentRole === 'Mahasiswa') {
+                        return /^\d{5,20}$/.test(v) || /\S+@\S+\.\S+/.test(v)
                           ? true
-                          : 'Masukkan 10 digit NIM atau email yang valid';
+                          : 'Masukkan NIM atau email yang valid';
                       }
                       return /\S+@\S+\.\S+/.test(v) ? true : 'Format email tidak valid';
                     },

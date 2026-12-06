@@ -363,7 +363,8 @@ export default function BatchPredictionExcel() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || 'Gagal menyimpan hasil ke History');
       setHistorySaveError(null);
-      toast.success(`${results.length} hasil prediksi berhasil disimpan ke History.`);
+      const extra = body.accountsCreated > 0 ? ` (${body.accountsCreated} akun login Mahasiswa baru dibuat)` : '';
+      toast.success(`${results.length} hasil prediksi berhasil disimpan ke History.${extra}`);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Kesalahan saat menyimpan ke History';
       setHistorySaveError(message);

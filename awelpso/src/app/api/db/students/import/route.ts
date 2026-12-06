@@ -1,45 +1,12 @@
 import { NextRequest } from 'next/server';
-import bcrypt from 'bcryptjs';
 import { q, ok, fail } from '@/lib/db';
 import { getSessionUser, logAudit } from '@/lib/auth';
 import { hasPermission } from '@/lib/rbac';
-
-interface StudentAccountConfig {
-  password_mode: 'nim_suffix' | 'fixed';
-  password_suffix: string;
-  fixed_password: string;
-  email_domain: string;
-}
-
-const DEFAULT_CONFIG: StudentAccountConfig = {
-  password_mode: 'nim_suffix',
-  password_suffix: '@awelpso!2026',
-  fixed_password: '',
-  email_domain: 'student.politeknik.ac.id',
-};
-
-async function loadAccountConfig(): Promise<StudentAccountConfig> {
-  try {
-    const rows = await q<any[]>('SELECT `value` FROM app_settings WHERE `key` = ?', ['student_account_config']);
-    if (!rows[0]) return DEFAULT_CONFIG;
-    const raw = typeof rows[0].value === 'string' ? JSON.parse(rows[0].value) : rows[0].value;
-    return {
-      password_mode: raw?.password_mode === 'fixed' ? 'fixed' : 'nim_suffix',
-      password_suffix: String(raw?.password_suffix || '@awelpso!2026'),
-      fixed_password: String(raw?.fixed_password || ''),
-      email_domain: String(raw?.email_domain || 'student.politeknik.ac.id'),
-    };
-  } catch {
-    return DEFAULT_CONFIG;
-  }
-}
-
-function buildPasswordHint(cfg: StudentAccountConfig): string {
-  if (cfg.password_mode === 'fixed' && cfg.fixed_password) {
-    return 'Password tetap sesuai pengaturan Admin (Referensi Data → Pengaturan)';
-  }
-  return `<NIM>${cfg.password_suffix || '@awelpso!2026'}`;
-}
+import {
+  buildStudentPasswordHint,
+  ensureStudentAccount,
+  loadStudentAccountConfig,
+} from '@/lib/studentAccount';
 
 function parseGender(raw: string): 'L' | 'P' {
   const v = (raw || '').trim().toLowerCase();
@@ -52,11 +19,11 @@ export async function GET(request: NextRequest) {
   const me = await getSessionUser(request);
   if (!me) return fail('Belum login', 401);
   if (!hasPermission(me.role, 'students:import')) return fail('Akses ditolak', 403);
-  const cfg = await loadAccountConfig();
+  const cfg = await loadStudentAccountConfig();
   return ok({
     password_mode: cfg.password_mode,
     email_domain: cfg.email_domain,
-    password_hint: buildPasswordHint(cfg),
+    password_hint: buildStudentPasswordHint(cfg),
   });
 }
 
@@ -93,7 +60,7 @@ export async function POST(request: NextRequest) {
       return fail('Header CSV wajib memuat: NIM, Nama, Program_Studi, Angkatan', 400);
     }
 
-    const cfg = await loadAccountConfig();
+    const cfg = await loadStudentAccountConfig();
     const dosenRows = await q<any[]>(
       'SELECT id, LOWER(TRIM(email)) AS email FROM user_profiles WHERE role = ? AND is_active = 1',
       ['Dosen Wali']
@@ -150,31 +117,11 @@ export async function POST(request: NextRequest) {
       }
 
       // 2. Auto-create Mahasiswa account if not already linked
-      const existingAcc = await q<any[]>(
-        'SELECT id FROM user_profiles WHERE student_nim = ? LIMIT 1',
-        [nim]
-      );
-      if (!existingAcc[0]) {
-        const accountEmail = rawEmail || `${nim}@${cfg.email_domain}`;
-        const emailConflict = await q<any[]>(
-          'SELECT id FROM user_profiles WHERE LOWER(TRIM(email)) = ? LIMIT 1',
-          [accountEmail]
-        );
-        if (emailConflict[0]) {
-          errors.push(`Baris ${r + 1} (${nim}): email ${accountEmail} sudah dipakai akun lain, akun tidak dibuat`);
-        } else {
-          const rawPwd =
-            cfg.password_mode === 'fixed' && cfg.fixed_password
-              ? cfg.fixed_password
-              : `${nim}${cfg.password_suffix || '@awelpso!2026'}`;
-          const hash = await bcrypt.hash(rawPwd, 10);
-          await q(
-            `INSERT INTO user_profiles (email, full_name, password_hash, role, student_nim, is_active)
-             VALUES (?, ?, ?, 'Mahasiswa', ?, 1)`,
-            [accountEmail, nama, hash, nim]
-          );
-          accountsCreated++;
-        }
+      const acc = await ensureStudentAccount(null, { nim, nama, email: rawEmail, config: cfg });
+      if (acc.created) {
+        accountsCreated++;
+      } else if (acc.reason?.startsWith('email_conflict:')) {
+        errors.push(`Baris ${r + 1} (${nim}): email ${acc.reason.slice(15)} sudah dipakai akun lain, akun tidak dibuat`);
       }
     }
 
@@ -189,7 +136,7 @@ export async function POST(request: NextRequest) {
       accountsCreated,
       skipped,
       errors: errors.slice(0, 15),
-      passwordHint: buildPasswordHint(cfg),
+      passwordHint: buildStudentPasswordHint(cfg),
     });
   } catch (e: any) {
     return fail(e?.message || 'Gagal mengimpor data mahasiswa');

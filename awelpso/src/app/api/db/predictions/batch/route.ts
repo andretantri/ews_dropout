@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { db, fail, ok } from '@/lib/db';
 import { canAccessStudent, getSessionUser } from '@/lib/auth';
 import { hasPermission } from '@/lib/rbac';
+import { ensureStudentAccount, loadStudentAccountConfig } from '@/lib/studentAccount';
 
 type BatchPredictionRecord = {
   nim: string;
@@ -65,6 +66,8 @@ export async function POST(request: NextRequest) {
     await connection.beginTransaction();
     transactionStarted = true;
 
+    const accountConfig = await loadStudentAccountConfig();
+    let accountsCreated = 0;
     const studentIds = new Map<string, string>();
     for (const record of records) {
       const nim = record.nim.trim();
@@ -146,6 +149,14 @@ export async function POST(request: NextRequest) {
       if (!studentId) throw new Error(`Gagal mendapatkan ID mahasiswa dengan NIM ${nim}`);
       studentIds.set(nim, studentId);
 
+      // Pastikan mahasiswa punya akun login (jika sudah terdaftar, skip)
+      const acc = await ensureStudentAccount(connection, {
+        nim,
+        nama: record.nama.trim(),
+        config: accountConfig,
+      });
+      if (acc.created) accountsCreated++;
+
       await connection.query(
         `INSERT INTO predictions (student_id, tanggal, probability, risk_level, prediction, model_version)
          VALUES (?, CURRENT_DATE, ?, ?, ?, ?)`,
@@ -173,7 +184,7 @@ export async function POST(request: NextRequest) {
 
     await connection.commit();
     transactionStarted = false;
-    return ok({ saved: records.length });
+    return ok({ saved: records.length, accountsCreated });
   } catch (error: unknown) {
     if (connection && transactionStarted) await connection.rollback();
     const err = error as Error & { status?: number };
