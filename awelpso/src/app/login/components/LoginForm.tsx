@@ -36,9 +36,16 @@ export default function LoginForm() {
 
   useEffect(() => {
     try {
-      if (localStorage.getItem('awelpso_user')) router.replace('/');
+      const stored = localStorage.getItem('awelpso_user');
+      const hasCookie = typeof document !== 'undefined' && document.cookie.includes('awelpso_user=');
+      if (stored && hasCookie) {
+        window.location.href = '/';
+      } else if (stored && !hasCookie) {
+        // Cookie sesi sudah hilang / expired — bersihkan localStorage agar tidak loop
+        localStorage.removeItem('awelpso_user');
+      }
     } catch { /* abaikan */ }
-  }, [router]);
+  }, []);
 
   // Statistik live dari database (fallback bila API tidak terjangkau)
   const [liveCount, setLiveCount] = useState<string | null>(null);
@@ -79,7 +86,7 @@ export default function LoginForm() {
       const res = await fetch('/api/db/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: data.email, password: data.password, role: data.role }),
+        body: JSON.stringify({ email: data.email.trim(), password: data.password, role: data.role }),
       });
       const json = await res.json();
 
@@ -96,7 +103,7 @@ export default function LoginForm() {
         });
 
         toast.success(`Login berhasil sebagai ${json.role || data.role}`);
-        router.push('/');
+        window.location.href = '/';
         return;
       }
 

@@ -23,7 +23,8 @@ export async function POST(request: NextRequest) {
     if (!email || !password) return fail('Email dan password wajib diisi', 400);
     if (!role || !isValidRole(role)) return fail('Role pengguna tidak valid', 400);
 
-    const rows = await q<any[]>('SELECT * FROM user_profiles WHERE email = ?', [email]);
+    const cleanEmail = String(email).trim().toLowerCase();
+    const rows = await q<any[]>('SELECT * FROM user_profiles WHERE LOWER(TRIM(email)) = ?', [cleanEmail]);
     const u = rows[0];
     if (!u || !u.is_active) return fail('Email atau password salah', 401);
     if (!u.password_hash) return fail('Email atau password salah', 401);
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
       return fail(`Akun ini terdaftar sebagai ${u.role}, bukan ${role}`, 403);
     }
 
-    const name: string = u.full_name || email.split('@')[0];
+    const name: string = u.full_name || cleanEmail.split('@')[0];
     await logAudit(
       { id: u.id, email: u.email, role: u.role },
       'login',
