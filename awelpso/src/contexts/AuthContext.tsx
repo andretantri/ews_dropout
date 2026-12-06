@@ -88,8 +88,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const setAppUserSession = (user: AppUser) => {
     setAppUser(user);
     if (typeof window !== 'undefined') {
+      // Cookie sesi HttpOnly ditandatangani di-set server saat login.
       localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-      document.cookie = `awelpso_user=${encodeURIComponent(user.id)}; Max-Age=${60 * 60 * 24 * 7}; Path=/; SameSite=Lax`;
     }
   };
 
@@ -140,9 +140,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (typeof window !== 'undefined') {
       localStorage.removeItem(STORAGE_KEY);
       sessionStorage.clear();
-      document.cookie = 'awelpso_user=; Max-Age=0; Path=/; SameSite=Lax';
     }
-    window.location.href = '/login';
+    router.push('/login');
   };
 
   const getCurrentUser = async () => appUser;

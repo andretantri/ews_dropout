@@ -36,16 +36,9 @@ export default function LoginForm() {
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem('awelpso_user');
-      const hasCookie = typeof document !== 'undefined' && document.cookie.includes('awelpso_user=');
-      if (stored && hasCookie) {
-        window.location.href = '/';
-      } else if (stored && !hasCookie) {
-        // Cookie sesi sudah hilang / expired — bersihkan localStorage agar tidak loop
-        localStorage.removeItem('awelpso_user');
-      }
+      if (localStorage.getItem('awelpso_user')) router.replace('/');
     } catch { /* abaikan */ }
-  }, []);
+  }, [router]);
 
   // Statistik live dari database (fallback bila API tidak terjangkau)
   const [liveCount, setLiveCount] = useState<string | null>(null);
