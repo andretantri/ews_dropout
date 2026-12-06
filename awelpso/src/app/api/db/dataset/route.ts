@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { q, num, ok, fail } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
+import { hasPermission } from '@/lib/rbac';
 
 const BATCH_SIZE = 500;
 
@@ -111,6 +112,12 @@ function parseRow(headers: string[], values: string[]): Record<string, unknown> 
 
 export async function GET(request: NextRequest) {
   try {
+    const me = await getSessionUser(request);
+    if (!me) return fail('Belum login', 401);
+    if (!hasPermission(me.role, 'dataset:read')) {
+      return fail('Akses ditolak: Anda tidak memiliki izin melihat datasheet', 403);
+    }
+
     const { searchParams } = new URL(request.url);
     const view = searchParams.get('view') || 'rows';
 
@@ -150,7 +157,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const me = await getSessionUser(request);
-    if (!me || me.role !== 'Admin') return fail('Hanya Admin', 403);
+    if (!me) return fail('Belum login', 401);
+    if (!hasPermission(me.role, 'dataset:write')) return fail('Hanya Admin', 403);
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
     const clearExisting = formData.get('clearExisting') === 'true';
@@ -202,7 +210,8 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const me = await getSessionUser(request);
-    if (!me || me.role !== 'Admin') return fail('Hanya Admin', 403);
+    if (!me) return fail('Belum login', 401);
+    if (!hasPermission(me.role, 'dataset:write')) return fail('Hanya Admin', 403);
     await q('DELETE FROM interventions');
     await q('DELETE FROM predictions');
     await q('DELETE FROM students');

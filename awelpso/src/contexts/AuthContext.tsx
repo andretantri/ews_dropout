@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export type UserRole = 'Admin' | 'Dosen Wali' | 'Program Studi' | 'Mahasiswa';
+import type { UserRole } from '@/lib/rbac';
+export type { UserRole };
 
 export interface AppUser {
   id: string;
@@ -12,6 +13,7 @@ export interface AppUser {
   role: UserRole;
   initials: string;
   student_nim?: string | null;
+  program_studi?: string | null;
   isDemo?: boolean;
 }
 
@@ -22,7 +24,7 @@ interface AuthContextType {
   loading: boolean;
   setAppUserSession: (user: AppUser) => void;
   signUp: (email: string, password: string, metadata?: any) => Promise<any>;
-  signIn: (email: string, password: string) => Promise<any>;
+  signIn: (email: string, password: string, role?: UserRole) => Promise<any>;
   signOut: () => Promise<void>;
   getCurrentUser: () => Promise<any>;
   isEmailVerified: () => boolean;
@@ -47,15 +49,40 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) setAppUser(JSON.parse(stored));
-      } catch {
-        // abaikan
+    let cancelled = false;
+    (async () => {
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem(STORAGE_KEY);
+          if (stored && !cancelled) setAppUser(JSON.parse(stored));
+        } catch {
+          // abaikan
+        }
       }
-    }
-    setLoading(false);
+      try {
+        const res = await fetch('/api/db/auth', { cache: 'no-store' });
+        if (cancelled) return;
+        if (res.ok) {
+          const serverUser = await res.json();
+          if (serverUser?.id) {
+            setAppUser(serverUser);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(serverUser));
+            }
+          }
+        } else if (res.status === 401) {
+          setAppUser(null);
+          if (typeof window !== 'undefined') localStorage.removeItem(STORAGE_KEY);
+        }
+      } catch {
+        // abaikan bila offline
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const setAppUserSession = (user: AppUser) => {
@@ -82,11 +109,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return json;
   };
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (email: string, password: string, role?: UserRole) => {
     const res = await fetch('/api/db/auth', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, role }),
     });
     const json = await res.json();
     if (!res.ok || json.error) throw new Error(json.error || 'Login gagal');
@@ -97,6 +124,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       role: json.role,
       initials: json.initials,
       student_nim: json.student_nim || null,
+      program_studi: json.program_studi || null,
       isDemo: false,
     });
     return json;

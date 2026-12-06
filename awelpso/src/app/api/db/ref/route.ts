@@ -1,12 +1,13 @@
 import { NextRequest } from 'next/server';
 import { q, ok, fail } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
+import { hasPermission } from '@/lib/rbac';
 
-const TABLES: Record<string, { key: string; cols: string[] }> = {
-  ref_prodi: { key: 'code', cols: ['code', 'name', 'is_active'] },
-  ref_intervention_types: { key: 'id', cols: ['nama', 'deskripsi', 'is_active'] },
-  ref_recommendations: { key: 'risk_level', cols: ['risk_level', 'title', 'actions'] },
-  app_settings: { key: 'key', cols: ['key', 'value', 'description'] },
+const TABLES: Record<string, { key: string; cols: string[]; writePerm: 'ref:write_system' | 'ref:write_clinical' }> = {
+  ref_prodi: { key: 'code', cols: ['code', 'name', 'is_active'], writePerm: 'ref:write_system' },
+  ref_intervention_types: { key: 'id', cols: ['nama', 'deskripsi', 'is_active'], writePerm: 'ref:write_clinical' },
+  ref_recommendations: { key: 'risk_level', cols: ['risk_level', 'title', 'actions'], writePerm: 'ref:write_clinical' },
+  app_settings: { key: 'key', cols: ['key', 'value', 'description'], writePerm: 'ref:write_system' },
 };
 
 function serialize(table: string, row: any) {
@@ -20,9 +21,13 @@ function serialize(table: string, row: any) {
   return row;
 }
 
-// GET /api/db/ref -> semua tabel referensi sekaligus
-export async function GET() {
+// GET /api/db/ref -> semua tabel referensi sekaligus (wajib login)
+export async function GET(request: NextRequest) {
   try {
+    const me = await getSessionUser(request);
+    if (!me) return fail('Belum login', 401);
+    if (!hasPermission(me.role, 'ref:read')) return fail('Akses ditolak', 403);
+
     const [prodi, types, recs, settings] = await Promise.all([
       q<any[]>('SELECT * FROM ref_prodi ORDER BY code'),
       q<any[]>('SELECT * FROM ref_intervention_types ORDER BY nama'),
@@ -40,13 +45,18 @@ export async function GET() {
   }
 }
 
-// POST /api/db/ref {table, data} -> insert (login wajib)
+// POST /api/db/ref {table, data} -> insert sesuai izin tabel
 export async function POST(request: NextRequest) {
   try {
-    if (!(await getSessionUser(request))) return fail('Belum login', 401);
+    const me = await getSessionUser(request);
+    if (!me) return fail('Belum login', 401);
     const { table, data } = await request.json();
     const def = TABLES[table];
     if (!def) return fail('Tabel tidak dikenal', 400);
+    if (!hasPermission(me.role, def.writePerm)) {
+      return fail('Anda tidak memiliki izin mengubah data referensi ini', 403);
+    }
+
     const cols = def.cols.filter(c => data[c] !== undefined);
     if (!cols.length) return fail('Tidak ada data', 400);
     const vals = cols.map(c => {
@@ -66,13 +76,18 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// PATCH /api/db/ref {table, key, data} -> update by key (login wajib)
+// PATCH /api/db/ref {table, key, data} -> update by key sesuai izin tabel
 export async function PATCH(request: NextRequest) {
   try {
-    if (!(await getSessionUser(request))) return fail('Belum login', 401);
+    const me = await getSessionUser(request);
+    if (!me) return fail('Belum login', 401);
     const { table, key, data } = await request.json();
     const def = TABLES[table];
     if (!def) return fail('Tabel tidak dikenal', 400);
+    if (!hasPermission(me.role, def.writePerm)) {
+      return fail('Anda tidak memiliki izin mengubah data referensi ini', 403);
+    }
+
     const cols = def.cols.filter(c => c !== def.key && data[c] !== undefined);
     if (!cols.length) return fail('Tidak ada perubahan', 400);
     const vals = cols.map(c => {

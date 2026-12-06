@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS `user_profiles` (
   `role` VARCHAR(30) NOT NULL DEFAULT 'Dosen Wali',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `student_nim` VARCHAR(50) NULL COMMENT 'NIM mahasiswa tertaut (untuk role Mahasiswa)',
+  `program_studi` VARCHAR(255) NULL COMMENT 'Nama program studi tertaut (untuk role Program Studi)',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX `idx_user_email` (`email`),

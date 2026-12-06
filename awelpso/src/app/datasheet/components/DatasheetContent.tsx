@@ -5,10 +5,14 @@ import Icon from '@/components/ui/AppIcon';
 import DatasetTable from '@/app/student-management/components/DatasetTable';
 import DatasetImport from '@/app/student-management/components/DatasetImport';
 import { studentService } from '@/lib/studentService';
+import { useAuth } from '@/contexts/AuthContext';
+import { hasPermission } from '@/lib/rbac';
 
 type ActiveTab = 'dataset' | 'import';
 
 export default function DatasheetContent() {
+  const { appUser } = useAuth();
+  const canImport = hasPermission(appUser?.role, 'dataset:write');
   const [activeTab, setActiveTab] = useState<ActiveTab>('dataset');
   const [datasetCount, setDatasetCount] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -35,9 +39,11 @@ export default function DatasheetContent() {
         </div>
         <div className="flex items-center gap-1 bg-muted/30 rounded-xl p-1 border border-border w-fit">
           {([
-            { id: 'dataset', label: 'Dataset PKL', icon: 'CircleStackIcon' },
-            { id: 'import', label: 'Import Dataset', icon: 'ArrowUpTrayIcon' },
-          ] as { id: ActiveTab; label: string; icon: string }[]).map(tab => (
+            { id: 'dataset', label: 'Dataset PKL', icon: 'CircleStackIcon', show: true },
+            { id: 'import', label: 'Import Dataset', icon: 'ArrowUpTrayIcon', show: canImport },
+          ] as { id: ActiveTab; label: string; icon: string; show: boolean }[])
+            .filter(t => t.show)
+            .map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
@@ -54,7 +60,7 @@ export default function DatasheetContent() {
         </div>
       </div>
 
-      {activeTab === 'dataset' ? (
+      {activeTab === 'dataset' || !canImport ? (
         <DatasetTable refreshKey={refreshKey} />
       ) : (
         <DatasetImport onImportComplete={handleImportComplete} currentCount={datasetCount} />

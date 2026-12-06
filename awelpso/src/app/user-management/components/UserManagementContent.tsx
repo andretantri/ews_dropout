@@ -11,6 +11,7 @@ interface UserProfile {
   full_name: string;
   role: 'Admin' | 'Dosen Wali' | 'Program Studi' | 'Mahasiswa';
   student_nim?: string | null;
+  program_studi?: string | null;
   is_active: boolean;
   created_at?: string;
 }
@@ -23,7 +24,8 @@ export default function UserManagementContent() {
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<UserProfile | null>(null);
-  const [form, setForm] = useState({ email: '', full_name: '', role: 'Dosen Wali' as UserProfile['role'], password: '', student_nim: '' });
+  const [form, setForm] = useState({ email: '', full_name: '', role: 'Dosen Wali' as UserProfile['role'], password: '', student_nim: '', program_studi: '' });
+  const [prodiList, setProdiList] = useState<{ code: number; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
 
   const fetchUsers = useCallback(async () => {
@@ -42,17 +44,23 @@ export default function UserManagementContent() {
 
   useEffect(() => {
     fetchUsers();
+    fetch('/api/db/ref')
+      .then(r => r.json())
+      .then(j => {
+        if (Array.isArray(j?.prodi)) setProdiList(j.prodi.filter((p: any) => p.is_active));
+      })
+      .catch(() => {});
   }, [fetchUsers]);
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ email: '', full_name: '', role: 'Dosen Wali', password: '', student_nim: '' });
+    setForm({ email: '', full_name: '', role: 'Dosen Wali', password: '', student_nim: '', program_studi: '' });
     setModalOpen(true);
   };
 
   const openEdit = (u: UserProfile) => {
     setEditing(u);
-    setForm({ email: u.email, full_name: u.full_name, role: u.role, password: '', student_nim: u.student_nim || '' });
+    setForm({ email: u.email, full_name: u.full_name, role: u.role, password: '', student_nim: u.student_nim || '', program_studi: u.program_studi || '' });
     setModalOpen(true);
   };
 
@@ -79,6 +87,7 @@ export default function UserManagementContent() {
             full_name: form.full_name,
             role: form.role,
             student_nim: form.role === 'Mahasiswa' ? form.student_nim : null,
+            program_studi: form.role === 'Program Studi' ? (form.program_studi || null) : null,
             ...(form.password ? { password: form.password } : {}),
           }),
         });
@@ -95,6 +104,7 @@ export default function UserManagementContent() {
             role: form.role,
             password: form.password,
             student_nim: form.role === 'Mahasiswa' ? form.student_nim : null,
+            program_studi: form.role === 'Program Studi' ? (form.program_studi || null) : null,
           }),
         });
         const json = await res.json();
@@ -283,6 +293,22 @@ export default function UserManagementContent() {
                 placeholder="10 digit NIM, contoh: 2023310001"
                 className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ring"
               />
+            </div>
+          )}
+          {form.role === 'Program Studi' && (
+            <div>
+              <label className="block text-sm font-600 text-foreground mb-1.5">Program Studi Tertaut</label>
+              <p className="text-xs text-muted-foreground mb-2">Kosongkan bila boleh mengakses semua prodi</p>
+              <select
+                value={form.program_studi}
+                onChange={e => setForm(f => ({ ...f, program_studi: e.target.value }))}
+                className="w-full px-3 py-2 rounded-lg border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="">Semua Program Studi</option>
+                {prodiList.map(p => (
+                  <option key={p.code} value={p.name}>{p.name}</option>
+                ))}
+              </select>
             </div>
           )}
           <div>

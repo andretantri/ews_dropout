@@ -15,6 +15,7 @@ import {
 import { studentService, type StudentRow, type PredictionRow, type InterventionRow, type RiskLevel } from '@/lib/studentService';
 import { predictStudent } from '@/lib/apiService';
 import { useAuth } from '@/contexts/AuthContext';
+import { hasPermission } from '@/lib/rbac';
 
 type TabId = 'ringkasan' | 'riwayat' | 'intervensi';
 
@@ -72,8 +73,10 @@ export default function StudentDetailContent() {
 
   const { appUser } = useAuth();
 
-  // Penugasan dosen wali (Admin saja)
-  const isAdmin = appUser?.role === 'Admin';
+  // Penugasan dosen wali (Admin & Program Studi)
+  const canAssignDosen = hasPermission(appUser?.role, 'students:assign_dosen');
+  const canManageInterventions = hasPermission(appUser?.role, 'interventions:write');
+  const canCreatePrediction = hasPermission(appUser?.role, 'predictions:create');
   const [dosenList, setDosenList] = useState<any[]>([]);
   const [dosenId, setDosenId] = useState<string>('');
   const [dosenSaving, setDosenSaving] = useState(false);
@@ -193,16 +196,16 @@ export default function StudentDetailContent() {
     { id: 'intervensi', label: 'Intervensi', icon: 'ClipboardDocumentCheckIcon', count: interventions.length },
   ];
 
-  // Daftar dosen untuk penugasan (Admin saja)
+  // Daftar dosen untuk penugasan (Admin & Program Studi)
   useEffect(() => {
-    if (!isAdmin) return;
-    fetch('/api/db/users')
+    if (!canAssignDosen) return;
+    fetch('/api/db/users?role=Dosen+Wali')
       .then(r => r.json())
       .then(j => {
-        if (Array.isArray(j)) setDosenList(j.filter((u: any) => u.role === 'Dosen Wali'));
+        if (Array.isArray(j)) setDosenList(j);
       })
       .catch(() => {});
-  }, [isAdmin]);
+  }, [canAssignDosen]);
 
   const handleSaveDosen = async () => {
     if (!student) return;
@@ -372,7 +375,7 @@ export default function StudentDetailContent() {
           </div>
 
           <div className="flex items-center gap-2">
-            {appUser?.role !== 'Mahasiswa' && (
+            {canCreatePrediction && (
               <Link
                 href="/student-prediction-form"
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-border text-sm font-600 text-foreground hover:bg-muted/60 transition-all"
@@ -381,7 +384,7 @@ export default function StudentDetailContent() {
                 Prediksi Ulang
               </Link>
             )}
-            {isAdmin && (
+            {canAssignDosen && (
               <div className="flex items-center gap-2">
                 <select
                   value={dosenId}
@@ -855,7 +858,7 @@ export default function StudentDetailContent() {
                       </div>
 
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        {intv.status !== 'Selesai' && (
+                        {canManageInterventions && intv.status !== 'Selesai' && (
                           <select
                             defaultValue={intv.status}
                             onChange={(e) => handleStatusChange(intv.id, e.target.value)}

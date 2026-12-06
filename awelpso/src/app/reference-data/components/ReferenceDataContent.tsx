@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
 import { refreshReferenceCache } from '@/lib/studentService';
+import { useAuth } from '@/contexts/AuthContext';
+import { hasPermission } from '@/lib/rbac';
 
 async function refApi(method: string, body?: unknown) {
   const res = await fetch('/api/db/ref', {
@@ -25,6 +27,9 @@ interface Recommendation { risk_level: string; title: string; actions: string[];
 interface Setting { key: string; value: any; description: string; }
 
 export default function ReferenceDataContent() {
+  const { appUser } = useAuth();
+  const canEditSystem = hasPermission(appUser?.role, 'ref:write_system');
+  const canEditClinical = hasPermission(appUser?.role, 'ref:write_clinical');
   const [activeTab, setActiveTab] = useState<TabId>('prodi');
   const [loading, setLoading] = useState(true);
 
@@ -166,7 +171,7 @@ export default function ReferenceDataContent() {
     { id: 'prodi', label: 'Program Studi', icon: 'AcademicCapIcon' },
     { id: 'intervensi', label: 'Jenis Intervensi', icon: 'ClipboardDocumentCheckIcon' },
     { id: 'rekomendasi', label: 'Rekomendasi Risiko', icon: 'ExclamationTriangleIcon' },
-    { id: 'pengaturan', label: 'Pengaturan', icon: 'Cog6ToothIcon' },
+    ...(canEditSystem ? [{ id: 'pengaturan' as TabId, label: 'Pengaturan', icon: 'Cog6ToothIcon' }] : []),
   ];
 
   if (loading) {
@@ -210,13 +215,15 @@ export default function ReferenceDataContent() {
         <div className="bg-card rounded-xl border border-border shadow-card overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
             <p className="text-sm font-600 text-foreground">{prodi.length} program studi</p>
-            <button onClick={() => { setEditingProdi(null); setForm({ code: '', name: '' }); setModal('prodi'); }} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90">
-              <Icon name="PlusIcon" size={14} className="text-primary-foreground" /> Tambah Prodi
-            </button>
+            {canEditSystem && (
+              <button onClick={() => { setEditingProdi(null); setForm({ code: '', name: '' }); setModal('prodi'); }} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90">
+                <Icon name="PlusIcon" size={14} className="text-primary-foreground" /> Tambah Prodi
+              </button>
+            )}
           </div>
           <table className="w-full text-sm">
             <thead><tr className="border-b border-border bg-muted/30">
-              {['Kode', 'Nama Program Studi', 'Status', 'Aksi'].map(h => (
+              {['Kode', 'Nama Program Studi', 'Status', ...(canEditSystem ? ['Aksi'] : [])].map(h => (
                 <th key={h} className="py-3 px-4 text-left text-xs font-600 uppercase tracking-wider text-muted-foreground">{h}</th>
               ))}
             </tr></thead>
@@ -230,12 +237,14 @@ export default function ReferenceDataContent() {
                       {p.is_active ? 'Aktif' : 'Nonaktif'}
                     </span>
                   </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => { setEditingProdi(p); setForm({ name: p.name, is_active: p.is_active }); setModal('prodi'); }} className="p-1.5 rounded-lg hover:bg-primary/10"><Icon name="PencilIcon" size={15} className="text-primary" /></button>
-                      <button onClick={() => toggleActive('ref_prodi', 'code', p.code, p.is_active)} className="p-1.5 rounded-lg hover:bg-muted/60"><Icon name={p.is_active ? 'EyeSlashIcon' : 'EyeIcon'} size={15} className="text-muted-foreground" /></button>
-                    </div>
-                  </td>
+                  {canEditSystem && (
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-1">
+                        <button onClick={() => { setEditingProdi(p); setForm({ name: p.name, is_active: p.is_active }); setModal('prodi'); }} className="p-1.5 rounded-lg hover:bg-primary/10"><Icon name="PencilIcon" size={15} className="text-primary" /></button>
+                        <button onClick={() => toggleActive('ref_prodi', 'code', p.code, p.is_active)} className="p-1.5 rounded-lg hover:bg-muted/60"><Icon name={p.is_active ? 'EyeSlashIcon' : 'EyeIcon'} size={15} className="text-muted-foreground" /></button>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -247,13 +256,15 @@ export default function ReferenceDataContent() {
         <div className="bg-card rounded-xl border border-border shadow-card overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
             <p className="text-sm font-600 text-foreground">{types.length} jenis intervensi</p>
-            <button onClick={() => { setEditingType(null); setForm({ nama: '', deskripsi: '' }); setModal('type'); }} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90">
-              <Icon name="PlusIcon" size={14} className="text-primary-foreground" /> Tambah Jenis
-            </button>
+            {canEditClinical && (
+              <button onClick={() => { setEditingType(null); setForm({ nama: '', deskripsi: '' }); setModal('type'); }} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-600 hover:bg-primary/90">
+                <Icon name="PlusIcon" size={14} className="text-primary-foreground" /> Tambah Jenis
+              </button>
+            )}
           </div>
           <table className="w-full text-sm">
             <thead><tr className="border-b border-border bg-muted/30">
-              {['Nama', 'Deskripsi', 'Status', 'Aksi'].map(h => (
+              {['Nama', 'Deskripsi', 'Status', ...(canEditClinical ? ['Aksi'] : [])].map(h => (
                 <th key={h} className="py-3 px-4 text-left text-xs font-600 uppercase tracking-wider text-muted-foreground">{h}</th>
               ))}
             </tr></thead>
@@ -267,12 +278,14 @@ export default function ReferenceDataContent() {
                       {t.is_active ? 'Aktif' : 'Nonaktif'}
                     </span>
                   </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => { setEditingType(t); setForm({ nama: t.nama, deskripsi: t.deskripsi, is_active: t.is_active }); setModal('type'); }} className="p-1.5 rounded-lg hover:bg-primary/10"><Icon name="PencilIcon" size={15} className="text-primary" /></button>
-                      <button onClick={() => toggleActive('ref_intervention_types', 'id', t.id, t.is_active)} className="p-1.5 rounded-lg hover:bg-muted/60"><Icon name={t.is_active ? 'EyeSlashIcon' : 'EyeIcon'} size={15} className="text-muted-foreground" /></button>
-                    </div>
-                  </td>
+                  {canEditClinical && (
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-1">
+                        <button onClick={() => { setEditingType(t); setForm({ nama: t.nama, deskripsi: t.deskripsi, is_active: t.is_active }); setModal('type'); }} className="p-1.5 rounded-lg hover:bg-primary/10"><Icon name="PencilIcon" size={15} className="text-primary" /></button>
+                        <button onClick={() => toggleActive('ref_intervention_types', 'id', t.id, t.is_active)} className="p-1.5 rounded-lg hover:bg-muted/60"><Icon name={t.is_active ? 'EyeSlashIcon' : 'EyeIcon'} size={15} className="text-muted-foreground" /></button>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -289,9 +302,11 @@ export default function ReferenceDataContent() {
                   <span className="inline-block px-2.5 py-1 rounded-full text-xs font-700 bg-primary/10 text-primary border border-primary/20 mb-2">{r.risk_level}</span>
                   <h3 className="text-sm font-700 text-foreground">{r.title}</h3>
                 </div>
-                <button onClick={() => { setEditingRec(r); setForm({ title: r.title, actionsText: (r.actions || []).join('\n') }); setModal('rec'); }} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-600 hover:bg-muted/60">
-                  <Icon name="PencilIcon" size={14} className="text-primary" /> Edit
-                </button>
+                {canEditClinical && (
+                  <button onClick={() => { setEditingRec(r); setForm({ title: r.title, actionsText: (r.actions || []).join('\n') }); setModal('rec'); }} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-600 hover:bg-muted/60">
+                    <Icon name="PencilIcon" size={14} className="text-primary" /> Edit
+                  </button>
+                )}
               </div>
               <ul className="mt-3 space-y-1.5">
                 {(r.actions || []).map((a, i) => (
@@ -306,7 +321,7 @@ export default function ReferenceDataContent() {
         </div>
       )}
 
-      {activeTab === 'pengaturan' && (
+      {activeTab === 'pengaturan' && canEditSystem && (
         <div className="space-y-3">
           {settings.map(s => (
             <div key={s.key} className="p-5 rounded-xl bg-card border border-border shadow-card">

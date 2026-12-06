@@ -1,36 +1,25 @@
 import { q, num, ok, fail } from '@/lib/db';
-import { getSessionUser, isPrivileged } from '@/lib/auth';
+import { getSessionUser, studentScopeCondition } from '@/lib/auth';
 import type { NextRequest } from 'next/server';
 
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-// GET /api/db/dashboard-stats -> ringkasan live + tren 6 bulan, dilingkupi hak akses:
-// Admin/Prodi = semua; Dosen = bimbingan sendiri; Mahasiswa = dirinya sendiri.
+// GET /api/db/dashboard-stats -> ringkasan live + tren 6 bulan sesuai scope role
 export async function GET(request: NextRequest) {
   try {
     const me = await getSessionUser(request);
     if (!me) return fail('Belum login', 401);
 
-    let studentWhere = '';
-    const studentParams: any[] = [];
-    let predWhere = '';
-    const predParams: any[] = [];
-    if (!isPrivileged(me)) {
-      if (me.role === 'Mahasiswa') {
-        if (!me.student_nim) {
-          return ok({ totalMahasiswa: 0, highRisk: 0, mediumRisk: 0, lowRisk: 0, datasetTotal: 0, byProdi: [], trend: [] });
-        }
-        studentWhere = 'WHERE nim = ?';
-        studentParams.push(me.student_nim);
-        predWhere = 'AND s.nim = ?';
-        predParams.push(me.student_nim);
-      } else {
-        studentWhere = 'WHERE dosen_id = ?';
-        studentParams.push(me.id);
-        predWhere = 'AND s.dosen_id = ?';
-        predParams.push(me.id);
-      }
+    const scope = studentScopeCondition(me);
+    if (scope.empty) {
+      return ok({ totalMahasiswa: 0, highRisk: 0, mediumRisk: 0, lowRisk: 0, datasetTotal: 0, byProdi: [], trend: [] });
     }
+    const studentWhere = scope.clause ? `WHERE ${scope.clause}` : '';
+    const studentParams = scope.params;
+
+    const predScope = studentScopeCondition(me, 's');
+    const predWhere = predScope.clause ? `AND ${predScope.clause}` : '';
+    const predParams = predScope.params;
 
     const counts = await q<any[]>(
       `SELECT COUNT(*) AS total,

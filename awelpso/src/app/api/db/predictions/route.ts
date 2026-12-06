@@ -1,6 +1,12 @@
 import { NextRequest } from 'next/server';
 import { q, num, ok, fail } from '@/lib/db';
-import { getSessionUser, isPrivileged, logAudit } from '@/lib/auth';
+import {
+  canAccessStudent,
+  getSessionUser,
+  logAudit,
+  studentScopeCondition,
+} from '@/lib/auth';
+import { hasPermission } from '@/lib/rbac';
 
 // GET /api/db/predictions?page&pageSize&risk&search -> riwayat + join students (sesuai hak akses)
 export async function GET(request: NextRequest) {
@@ -13,21 +19,18 @@ export async function GET(request: NextRequest) {
     const risk = searchParams.get('risk') || 'all';
     const search = (searchParams.get('search') || '').toLowerCase();
 
+    const scope = studentScopeCondition(me, 's');
+    if (scope.empty) return ok({ rows: [], count: 0 });
+
     const where: string[] = [];
     const params: any[] = [];
     if (risk !== 'all') {
       where.push('p.risk_level = ?');
       params.push(risk);
     }
-    if (!isPrivileged(me)) {
-      if (me.role === 'Mahasiswa') {
-        if (!me.student_nim) return ok({ rows: [], count: 0 });
-        where.push('s.nim = ?');
-        params.push(me.student_nim);
-      } else {
-        where.push('s.dosen_id = ?');
-        params.push(me.id);
-      }
+    if (scope.clause) {
+      where.push(scope.clause);
+      params.push(...scope.params);
     }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
@@ -57,18 +60,16 @@ export async function GET(request: NextRequest) {
 }
 
 // POST /api/db/predictions {nim,nama,...} -> upsert student + insert prediction
-// Mahasiswa dipaksa memakai NIM sendiri; Dosen otomatis menjadi dosen wali
-// bila mahasiswa belum punya penanggung jawab.
 export async function POST(request: NextRequest) {
   try {
     const me = await getSessionUser(request);
     if (!me) return fail('Belum login', 401);
-    const b = await request.json();
-    let nim = b.nim;
-    if (me && me.role === 'Mahasiswa') {
-      if (!me.student_nim) return fail('Akun belum tertaut ke NIM mahasiswa', 403);
-      nim = me.student_nim;
+    if (!hasPermission(me.role, 'predictions:create')) {
+      return fail('Anda tidak memiliki izin menjalankan prediksi', 403);
     }
+
+    const b = await request.json();
+    const nim = b.nim;
     if (!nim || !b.nama) return fail('NIM dan nama wajib diisi', 400);
 
     let prob = num(b.probability);
@@ -76,21 +77,33 @@ export async function POST(request: NextRequest) {
     else prob = Math.round(prob * 100) / 100;
 
     const today = new Date().toISOString().slice(0, 10);
-    const existing = await q<any[]>('SELECT id, dosen_id FROM students WHERE nim = ?', [nim]);
+    const existing = await q<any[]>('SELECT id, nim, dosen_id, program_studi FROM students WHERE nim = ?', [nim]);
     let studentId: string | null = existing[0]?.id ?? null;
 
     if (studentId) {
+      // Jika sudah ada dosen_id berbeda, Dosen Wali lain tidak boleh menimpa; bila belum ada dosen_id, Dosen Wali bisa mengambil alih.
+      if (me.role === 'Dosen Wali' && existing[0].dosen_id && existing[0].dosen_id !== me.id) {
+        return fail('Akses ditolak: mahasiswa ini sudah dibimbing Dosen Wali lain', 403);
+      }
+      if (me.role === 'Program Studi') {
+        const denied = canAccessStudent(me, existing[0]);
+        if (denied) return fail(denied, 403);
+      }
+
       await q(
         `UPDATE students SET nama=?, program_studi=?, angkatan=?, risk_level=?, probability=?,
           last_prediction=?, ipk=?, semester=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
         [b.nama, b.programStudi || '', b.angkatan || '', b.riskLevel || 'Low Risk', prob,
           today, num(b.ipk), num(b.semester, 1), studentId]
       );
-      // Dosen yang memprediksi otomatis menjadi wali bila belum ada
-      if (me && me.role === 'Dosen Wali' && !existing[0]?.dosen_id) {
+      if (me.role === 'Dosen Wali' && !existing[0]?.dosen_id) {
         await q('UPDATE students SET dosen_id = ? WHERE id = ?', [me.id, studentId]);
       }
     } else {
+      if (me.role === 'Program Studi' && me.program_studi && b.programStudi && b.programStudi !== me.program_studi) {
+        return fail('Akses ditolak: program studi tidak sesuai dengan akun Anda', 403);
+      }
+
       const idRows = await q<any[]>('SELECT UUID() AS id');
       studentId = idRows[0].id;
       await q(
@@ -100,7 +113,7 @@ export async function POST(request: NextRequest) {
         [studentId, nim, b.nama, b.programStudi || '', b.angkatan || '',
           b.gender === 'P' ? 'P' : 'L', b.riskLevel || 'Low Risk', prob, today,
           'Belum Dilakukan', num(b.ipk), num(b.semester, 1),
-          me && me.role === 'Dosen Wali' ? me.id : null]
+          me.role === 'Dosen Wali' ? me.id : null]
       );
     }
 

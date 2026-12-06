@@ -11,6 +11,7 @@ import DatasetImport from './DatasetImport';
 import DatasetTable from './DatasetTable';
 import { studentService, type StudentRow, type RiskLevel } from '@/lib/studentService';
 import { useAuth } from '@/contexts/AuthContext';
+import { hasPermission } from '@/lib/rbac';
 
 type SortField = keyof StudentRow;
 type SortDir = 'asc' | 'desc';
@@ -19,7 +20,7 @@ type ActiveTab = 'students' | 'dataset' | 'import';
 const ITEMS_PER_PAGE_OPTIONS = [10, 20, 50];
 
 export default function StudentManagementContent() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dataset');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('students');
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -37,7 +38,10 @@ export default function StudentManagementContent() {
   const [datasetRefreshKey, setDatasetRefreshKey] = useState(0);
   const [thresholds, setThresholds] = useState({ high: 70, medium: 40 });
   const { appUser } = useAuth();
-  const isAdmin = appUser?.role === 'Admin';
+  const canDeleteStudent = hasPermission(appUser?.role, 'students:delete');
+  const canReadDataset = hasPermission(appUser?.role, 'dataset:read');
+  const canWriteDataset = hasPermission(appUser?.role, 'dataset:write');
+  const isAdmin = canDeleteStudent;
 
   const fetchStudents = useCallback(() => {
     setLoading(true);
@@ -131,17 +135,18 @@ export default function StudentManagementContent() {
       : <Icon name="ChevronDownIcon" size={14} className="text-primary" />;
   };
 
-  const tabs: { id: ActiveTab; label: string; icon: string; badge?: string; adminOnly?: boolean }[] = [
+  const tabs: { id: ActiveTab; label: string; icon: string; badge?: string; show: boolean }[] = [
+    { id: 'students', label: 'Data Mahasiswa', icon: 'UsersIcon', show: true },
     {
       id: 'dataset',
       label: 'Dataset PKL',
       icon: 'CircleStackIcon',
       badge: datasetCount > 0 ? datasetCount.toLocaleString('id-ID') : undefined,
+      show: canReadDataset,
     },
-    { id: 'students', label: 'Data Mahasiswa', icon: 'UsersIcon' },
-    { id: 'import', label: 'Import Dataset', icon: 'ArrowUpTrayIcon', adminOnly: true },
+    { id: 'import', label: 'Import Dataset', icon: 'ArrowUpTrayIcon', show: canWriteDataset },
   ];
-  const visibleTabs = tabs.filter(t => !t.adminOnly || isAdmin);
+  const visibleTabs = tabs.filter(t => t.show);
 
   const exportFullDataset = async () => {
     try {
@@ -199,15 +204,17 @@ export default function StudentManagementContent() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={exportFullDataset}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-sm font-600 text-foreground hover:bg-muted transition-all shadow-sm"
-            title="Download seluruh data dataset ke file CSV"
-          >
-            <Icon name="ArrowDownTrayIcon" size={16} className="text-muted-foreground" />
-            <span>Export Seluruh Dataset</span>
-          </button>
-          {isAdmin && (
+          {canReadDataset && (
+            <button
+              onClick={exportFullDataset}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-card text-sm font-600 text-foreground hover:bg-muted transition-all shadow-sm"
+              title="Download seluruh data dataset ke file CSV"
+            >
+              <Icon name="ArrowDownTrayIcon" size={16} className="text-muted-foreground" />
+              <span>Export Seluruh Dataset</span>
+            </button>
+          )}
+          {canWriteDataset && (
             <button
               onClick={() => setActiveTab('import')}
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-primary/40 bg-primary/5 text-sm font-600 text-primary hover:bg-primary/10 transition-all"

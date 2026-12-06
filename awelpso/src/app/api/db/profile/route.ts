@@ -1,7 +1,13 @@
 import { NextRequest } from 'next/server';
 import { q, num, ok, fail } from '@/lib/db';
 import { DEFAULT_RISK_THRESHOLDS, FALLBACK_PRODI } from '@/lib/reference';
-import { getSessionUser, isPrivileged, logAudit } from '@/lib/auth';
+import {
+  canAccessStudent,
+  getSessionUser,
+  logAudit,
+  studentScopeCondition,
+} from '@/lib/auth';
+import { hasPermission } from '@/lib/rbac';
 
 function mapStudent(r: any) {
   return {
@@ -14,22 +20,12 @@ function mapStudent(r: any) {
 }
 
 // GET /api/db/profile?id= -> profil lengkap (hanya baris students nyata).
-// Baris student_dataset mentah TIDAK lagi disintesis jadi profil palsu.
 export async function GET(request: NextRequest) {
   try {
     const me = await getSessionUser(request);
     if (!me) return fail('Belum login', 401);
     const id = new URL(request.url).searchParams.get('id');
 
-    const denyStudent = (nim: string, dosenId: string | null): string | null => {
-      if (!me || isPrivileged(me)) return null;
-      if (me.role === 'Mahasiswa') {
-        return me.student_nim && me.student_nim === nim ? null : 'Akses ditolak: bukan data Anda';
-      }
-      return dosenId && dosenId === me.id ? null : 'Akses ditolak: bukan mahasiswa bimbingan Anda';
-    };
-
-    // Threshold risiko dari app_settings (bisa diubah via menu Referensi Data)
     let thresholds = { ...DEFAULT_RISK_THRESHOLDS };
     try {
       const tRow = await q<any[]>('SELECT `value` FROM app_settings WHERE `key` = ?', ['risk_thresholds']);
@@ -40,7 +36,7 @@ export async function GET(request: NextRequest) {
     if (id) {
       const std = await q<any[]>('SELECT * FROM students WHERE id = ? OR nim = ?', [id, id]);
       if (std[0]) {
-        const denied = denyStudent(std[0].nim, std[0].dosen_id || null);
+        const denied = canAccessStudent(me, std[0]);
         if (denied) return fail(denied, 403);
         const preds = await q<any[]>('SELECT * FROM predictions WHERE student_id = ? ORDER BY tanggal DESC', [std[0].id]);
         const intvs = await q<any[]>('SELECT * FROM interventions WHERE student_id = ? ORDER BY tanggal DESC', [std[0].id]);
@@ -51,8 +47,11 @@ export async function GET(request: NextRequest) {
           interventions: intvs,
         });
       }
-      // Dataset mentah: kembalikan info jujur agar UI bisa mengarahkan ke form prediksi,
-      // bukan profil sintesis dengan nama/NIM palsu.
+
+      if (!hasPermission(me.role, 'dataset:read')) {
+        return ok(null);
+      }
+
       const ds = await q<any[]>('SELECT * FROM student_dataset WHERE id = ?', [id]);
       if (ds[0]) {
         const prodiRows = await q<any[]>('SELECT code, name FROM ref_prodi WHERE is_active = 1').catch(() => []);
@@ -72,19 +71,10 @@ export async function GET(request: NextRequest) {
       return ok(null);
     }
 
-    let firstSql = 'SELECT * FROM students';
-    const firstParams: any[] = [];
-    if (!isPrivileged(me)) {
-      if (me.role === 'Mahasiswa') {
-        if (!me.student_nim) return ok(null);
-        firstSql += ' WHERE nim = ?';
-        firstParams.push(me.student_nim);
-      } else {
-        firstSql += ' WHERE dosen_id = ?';
-        firstParams.push(me.id);
-      }
-    }
-    const first = await q<any[]>(`${firstSql} ORDER BY created_at DESC LIMIT 1`, firstParams);
+    const scope = studentScopeCondition(me);
+    if (scope.empty) return ok(null);
+    const whereSql = scope.clause ? `WHERE ${scope.clause}` : '';
+    const first = await q<any[]>(`SELECT * FROM students ${whereSql} ORDER BY created_at DESC LIMIT 1`, scope.params);
     if (!first[0]) return ok(null);
     const preds = await q<any[]>('SELECT * FROM predictions WHERE student_id = ? ORDER BY tanggal DESC', [first[0].id]);
     const intvs = await q<any[]>('SELECT * FROM interventions WHERE student_id = ? ORDER BY tanggal DESC', [first[0].id]);
@@ -98,21 +88,50 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/db/profile/ensure {profile} -> pastikan ada baris students, kembalikan studentId nyata
+// POST /api/db/profile {profile} -> pastikan ada baris students, kembalikan studentId nyata
 export async function POST(request: NextRequest) {
   try {
+    const me = await getSessionUser(request);
+    if (!me) return fail('Belum login', 401);
+    if (!hasPermission(me.role, 'predictions:create')) {
+      return fail('Anda tidak memiliki izin membuat profil mahasiswa', 403);
+    }
+
     const p = await request.json();
-    const existing = await q<any[]>('SELECT id FROM students WHERE id = ? OR nim = ?', [p.id, p.nim]);
-    if (existing[0]?.id) return ok({ studentId: existing[0].id });
+    if (!p.nim || !p.nama) return fail('NIM dan nama wajib diisi', 400);
+
+    const existing = await q<any[]>('SELECT id, nim, dosen_id, program_studi FROM students WHERE id = ? OR nim = ?', [p.id || '', p.nim]);
+    if (existing[0]?.id) {
+      const denied = canAccessStudent(me, existing[0]);
+      if (denied) return fail(denied, 403);
+      return ok({ studentId: existing[0].id });
+    }
+
+    if (me.role === 'Program Studi' && me.program_studi && p.program_studi && p.program_studi !== me.program_studi) {
+      return fail('Akses ditolak: program studi tidak sesuai dengan akun Anda', 403);
+    }
+
     const idRows = await q<any[]>('SELECT UUID() AS id');
     const studentId = idRows[0].id;
     await q(
       `INSERT INTO students (id, nim, nama, program_studi, angkatan, gender, risk_level,
-        probability, last_prediction, intervention_status, ipk, semester)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [studentId, p.nim, p.nama, p.program_studi, p.angkatan, p.gender === 'P' ? 'P' : 'L',
-        p.risk_level, num(p.probability), new Date().toISOString().slice(0, 10),
-        p.intervention_status || 'Belum Dilakukan', num(p.ipk), num(p.semester, 1)]
+        probability, last_prediction, intervention_status, ipk, semester, dosen_id)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        studentId,
+        p.nim,
+        p.nama,
+        p.program_studi || '',
+        p.angkatan || '',
+        p.gender === 'P' ? 'P' : 'L',
+        p.risk_level || 'Low Risk',
+        num(p.probability),
+        new Date().toISOString().slice(0, 10),
+        p.intervention_status || 'Belum Dilakukan',
+        num(p.ipk),
+        num(p.semester, 1),
+        me.role === 'Dosen Wali' ? me.id : null,
+      ]
     );
     return ok({ studentId });
   } catch (e: any) {

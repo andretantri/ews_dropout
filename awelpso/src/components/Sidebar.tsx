@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import AppLogo from '@/components/ui/AppLogo';
 import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
+import { canAccessPath, type UserRole } from '@/lib/rbac';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -60,16 +61,23 @@ export default function Sidebar({ collapsed, mobileOpen, onMobileClose }: Sideba
     initials: '—',
   };
 
-  const role = appUser?.role || 'Admin';
+  const role = appUser?.role;
   const myProfileHref =
     role === 'Mahasiswa' && appUser?.student_nim
       ? `/student-detail?id=${encodeURIComponent(appUser.student_nim)}`
       : '/student-detail';
 
-  const visibleGroups = navGroups
-    .filter(g => g.roles.includes(role))
-    .map(g => ({ ...g, items: g.items.filter(i => i.roles.includes(role)) }))
-    .filter(g => g.items.length > 0);
+  const visibleGroups = role
+    ? navGroups
+        .filter(g => g.roles.includes(role))
+        .map(g => ({
+          ...g,
+          items: g.items.filter(
+            i => i.roles.includes(role) && (i.href === '/my-profile' ? role === 'Mahasiswa' : canAccessPath(role as UserRole, i.href))
+          ),
+        }))
+        .filter(g => g.items.length > 0)
+    : [];
 
   const resolveHref = (href: string) => (href === '/my-profile' ? myProfileHref : href);
 

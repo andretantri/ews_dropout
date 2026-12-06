@@ -79,7 +79,7 @@ export default function LoginForm() {
       const res = await fetch('/api/db/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: data.email, password: data.password }),
+        body: JSON.stringify({ email: data.email, password: data.password, role: data.role }),
       });
       const json = await res.json();
 
@@ -91,6 +91,7 @@ export default function LoginForm() {
           role: (json.role as Role) || data.role,
           initials: json.initials,
           student_nim: json.student_nim || null,
+          program_studi: json.program_studi || null,
           isDemo: false,
         });
 
@@ -99,7 +100,7 @@ export default function LoginForm() {
         return;
       }
 
-      toast.error('Email atau password salah. Silakan periksa kembali.');
+      toast.error(json?.error || 'Email atau password salah. Silakan periksa kembali.');
     } catch (err: any) {
       toast.error('Kesalahan login: ' + (err?.message || 'Gagal terhubung'));
     } finally {
